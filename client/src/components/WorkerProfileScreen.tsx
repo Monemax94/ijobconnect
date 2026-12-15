@@ -12,6 +12,7 @@ import type { DayCode, Language, UserAccount, WorkerProfile } from '../types/ijo
 import { compressProfilePhoto } from '../utils/imageUpload';
 import { LocationSelectorFields } from './LocationSelectorFields';
 import { NigeriaLocationMap } from './NigeriaLocationMap';
+import { VerifiedBadge, VerifiedSealIcon } from './VerifiedBadge';
 import { Alert, Button, Card, Field, Select, TextInput } from './ui/Primitives';
 import { useToast } from './ui/Toast';
 
@@ -299,14 +300,15 @@ export const WorkerProfileScreen: React.FC<WorkerProfileScreenProps> = ({
               : 'Update your profile picture, contact details, and primary operating city.'}
           </p>
         </div>
-        <div className="text-sm font-bold text-slate-800 flex items-center gap-1.5">
-          <ShieldCheck
-            className={`w-4 h-4 ${
-              account.verificationStatus === 'verified' ? 'text-[#047857]' : 'text-slate-400'
-            }`}
-            aria-hidden="true"
-          />
-          <span>{badgeText}</span>
+        <div className="text-sm font-bold text-slate-800 flex items-center gap-2">
+          {account.verificationStatus === 'verified' ? (
+            <VerifiedBadge label="ID Verified" />
+          ) : (
+            <span className="inline-flex items-center gap-1.5 text-slate-700">
+              <ShieldCheck className="w-4 h-4 text-slate-400" aria-hidden="true" />
+              <span>{badgeText}</span>
+            </span>
+          )}
           {existingProfile && existingProfile.ratingCount > 0 && (
             <span className="text-slate-500 tabular-nums">
               · {existingProfile.avgRating.toFixed(1)}/5 ({existingProfile.ratingCount})
@@ -321,20 +323,33 @@ export const WorkerProfileScreen: React.FC<WorkerProfileScreenProps> = ({
       <Card>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-emerald-200 bg-emerald-50 flex items-center justify-center shrink-0">
-              {currentPhoto ? (
-                <img
-                  src={currentPhoto}
-                  alt={account.name}
-                  className="w-full h-full object-cover"
-                />
-              ) : (
-                <span className="text-xl font-bold text-[#064E3B]">{initials}</span>
+            <div className="relative shrink-0">
+              <div className="w-20 h-20 rounded-full overflow-hidden border-2 border-emerald-200 bg-emerald-50 flex items-center justify-center">
+                {currentPhoto ? (
+                  <img
+                    src={currentPhoto}
+                    alt={account.name}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <span className="text-xl font-bold text-[#064E3B]">{initials}</span>
+                )}
+              </div>
+              {account.verificationStatus === 'verified' && (
+                <span
+                  title="ID Verified"
+                  className="absolute -bottom-0.5 -right-0.5 w-7 h-7 rounded-full bg-white flex items-center justify-center shadow-xs"
+                >
+                  <VerifiedSealIcon className="w-6 h-6" />
+                </span>
               )}
             </div>
             <div>
-              <h2 className="text-lg font-sans font-bold text-slate-900">{account.name}</h2>
-              <p className="text-xs text-slate-600 capitalize">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-lg font-sans font-bold text-slate-900">{account.name}</h2>
+                {account.verificationStatus === 'verified' && <VerifiedBadge label="ID Verified" />}
+              </div>
+              <p className="text-xs text-slate-600 capitalize mt-0.5">
                 {account.role.replace('-', ' ')} · {account.email}
               </p>
               <p className="text-xs text-slate-500 mt-1">
@@ -662,7 +677,15 @@ export const WorkerProfileScreen: React.FC<WorkerProfileScreenProps> = ({
         )}
 
         {account.verificationStatus === 'verified' ? (
-          <Alert tone="success">Your account is verified by an iJobConnect administrator.</Alert>
+          <Alert tone="success" title="ID Verified account">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>
+                Your identity ({account.verificationDocType || 'Submitted ID'}) has been verified by
+                an iJobConnect administrator.
+              </span>
+              <VerifiedBadge label="ID Verified" />
+            </div>
+          </Alert>
         ) : (
           <form onSubmit={handleVerifySubmit} className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

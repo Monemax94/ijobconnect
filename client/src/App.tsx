@@ -75,6 +75,7 @@ import { AboutUsScreen, FaqScreen, SupportScreen } from './components/InfoPagesS
 import { AccountModal } from './components/AccountModal';
 import { AuthScreen, EmailActivationGate } from './components/AuthScreen';
 import { BrandLockup, BrandMark } from './components/BrandLogo';
+import { VerifiedSealIcon } from './components/VerifiedBadge';
 import { Alert, Button, Modal, Spinner } from './components/ui/Primitives';
 
 const ADMIN_EMAIL = 'mondayodoh94@gmail.com';
@@ -950,6 +951,9 @@ export default function App() {
                           </span>
                         )}
                         <span className="max-w-[110px] truncate">{account.name.split(' ')[0]}</span>
+                        {account.verificationStatus === 'verified' && (
+                          <VerifiedSealIcon className="w-4 h-4 shrink-0" />
+                        )}
                         <ChevronDown
                           className={`w-3.5 h-3.5 text-slate-500 transition-transform ${
                             userMenuOpen ? 'rotate-180' : ''

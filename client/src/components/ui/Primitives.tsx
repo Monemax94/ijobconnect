@@ -145,7 +145,7 @@ export const Alert: React.FC<AlertProps> = ({ tone = 'info', title, children }) 
       className={`border rounded-xl p-3.5 flex items-start gap-3 ${styles[tone]}`}
     >
       <Icon className={`w-5 h-5 shrink-0 mt-0.5 ${iconColors[tone]}`} aria-hidden="true" />
-      <div className="text-sm leading-relaxed min-w-0">
+      <div className="text-sm leading-relaxed min-w-0 flex-1">
         {title && <p className="font-bold mb-0.5">{title}</p>}
         <div>{children}</div>
       </div>

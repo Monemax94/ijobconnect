@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Download, ShieldCheck, Trash2, UserCog } from 'lucide-react';
 import type { UserAccount, WorkerProfile } from '../types/ijobconnect';
+import { VerifiedBadge } from './VerifiedBadge';
 import { Alert, Button, Modal } from './ui/Primitives';
 
 interface AccountModalProps {
@@ -67,10 +68,14 @@ export const AccountModal: React.FC<AccountModalProps> = ({
         <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-1">
           <div className="flex items-center justify-between gap-2">
             <p className="font-bold text-slate-900">{account.name}</p>
-            <span className="inline-flex items-center gap-1 text-xs font-bold text-[#047857]">
-              <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-              {account.verificationStatus}
-            </span>
+            {account.verificationStatus === 'verified' ? (
+              <VerifiedBadge label="ID Verified" />
+            ) : (
+              <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 capitalize">
+                <ShieldCheck className="w-4 h-4 text-slate-400" aria-hidden="true" />
+                {account.verificationStatus}
+              </span>
+            )}
           </div>
           <p className="text-xs text-slate-600">
             {account.email} · {account.area}

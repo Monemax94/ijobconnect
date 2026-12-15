@@ -29,6 +29,7 @@ import type {
   UserAccount,
   WorkerProfile,
 } from '../types/ijobconnect';
+import { VerifiedBadge } from './VerifiedBadge';
 import { Alert, Button, Card } from './ui/Primitives';
 import { useToast } from './ui/Toast';
 
@@ -278,10 +279,14 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
             <span aria-hidden="true">·</span>
             <span>{account.area || 'Nigeria'}</span>
             <span aria-hidden="true">·</span>
-            <span className="inline-flex items-center gap-1">
-              <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-              {verificationLabel}
-            </span>
+            {account.verificationStatus === 'verified' ? (
+              <VerifiedBadge label="ID Verified" variant="light" />
+            ) : (
+              <span className="inline-flex items-center gap-1">
+                <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                {verificationLabel}
+              </span>
+            )}
           </div>
           <h1 className="text-2xl sm:text-3xl text-white leading-tight">
             {`Welcome back, ${account.name.split(' ')[0]}`}
