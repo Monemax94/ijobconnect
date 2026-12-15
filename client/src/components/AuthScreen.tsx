@@ -19,6 +19,7 @@ import {
   type SessionUser,
 } from '../services/apiService';
 import type { Language, UserRole } from '../types/ijobconnect';
+import { BrandLockup } from './BrandLogo';
 import { LocationSelectorFields } from './LocationSelectorFields';
 import { Alert, Button, Field, TextInput } from './ui/Primitives';
 
@@ -313,8 +314,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         {/* Left Context Panel */}
-        <div className="lg:col-span-5 hero-emerald-surface rounded-2xl p-6 sm:p-8 text-white flex flex-col justify-center gap-4">
-          <div className="space-y-4">
+        <div className="lg:col-span-5 hero-emerald-surface rounded-2xl p-6 sm:p-8 text-white flex flex-col justify-center gap-5">
+          <BrandLockup light size="sm" />
+          <div className="space-y-3">
             <p className="text-xs font-bold tracking-wide text-amber-300">
               Nigeria Daily Hustle Job Board
             </p>

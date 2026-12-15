@@ -74,6 +74,7 @@ import { AdminDashboardScreen } from './components/AdminDashboardScreen';
 import { AboutUsScreen, FaqScreen, SupportScreen } from './components/InfoPagesScreen';
 import { AccountModal } from './components/AccountModal';
 import { AuthScreen, EmailActivationGate } from './components/AuthScreen';
+import { BrandLockup, BrandMark } from './components/BrandLogo';
 import { Alert, Button, Modal, Spinner } from './components/ui/Primitives';
 
 const ADMIN_EMAIL = 'mondayodoh94@gmail.com';
@@ -90,6 +91,7 @@ export default function App() {
   const [dbOfflineWarning, setDbOfflineWarning] = useState(false);
   const [activationNotice, setActivationNotice] = useState('');
   const [loginSuccessNotice, setLoginSuccessNotice] = useState('');
+  const [profileReminderDismissed, setProfileReminderDismissed] = useState(false);
 
   const [account, setAccount] = useState<UserAccount | null>(null);
   const [workerProfile, setWorkerProfile] = useState<WorkerProfile | null>(null);
@@ -372,6 +374,7 @@ export default function App() {
     setEmailVerified(false);
     setPreviewActivationUrl(undefined);
     setLoginSuccessNotice('');
+    setProfileReminderDismissed(false);
     setAccount(null);
     setWorkerProfile(null);
     setOpenJobs([]);
@@ -486,6 +489,8 @@ export default function App() {
             isAdmin={isAdmin}
             loginSuccessNotice={loginSuccessNotice}
             onDismissLoginNotice={() => setLoginSuccessNotice('')}
+            profileReminderDismissed={profileReminderDismissed}
+            onDismissProfileReminder={() => setProfileReminderDismissed(true)}
             onNavigate={setRoute}
             onRespondOffer={async (match, decision) => {
               await respondToOffer(match, decision);
@@ -740,9 +745,10 @@ export default function App() {
                     setMobileMenuOpen(false);
                     setRoute('home');
                   }}
-                  className="font-signboard text-xl text-[#064E3B] whitespace-nowrap shrink-0 cursor-pointer min-h-[44px] flex items-center"
+                  aria-label="iJobConnect home"
+                  className="whitespace-nowrap shrink-0 cursor-pointer min-h-[44px] flex items-center"
                 >
-                  {t('brand')}
+                  <BrandLockup size="sm" />
                 </button>
               </div>
 
@@ -1133,7 +1139,10 @@ export default function App() {
           {/* Quiet study footer */}
           <footer className="border-t border-slate-200 bg-white py-5 px-4 sm:px-6 text-xs text-slate-600">
             <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-              <p>{t('footerStudy')}</p>
+              <p className="inline-flex items-center gap-2">
+                <BrandMark className="w-5 h-5 shrink-0" />
+                <span>{t('footerStudy')}</span>
+              </p>
               <div className="flex flex-wrap items-center gap-5">
                 <button
                   type="button"

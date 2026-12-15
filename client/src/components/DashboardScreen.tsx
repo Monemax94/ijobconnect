@@ -46,6 +46,8 @@ interface DashboardScreenProps {
   isAdmin: boolean;
   loginSuccessNotice: string;
   onDismissLoginNotice: () => void;
+  profileReminderDismissed: boolean;
+  onDismissProfileReminder: () => void;
   onNavigate: (route: AppRoute) => void;
   onRespondOffer: (match: MatchRecord, decision: 'accepted' | 'declined') => Promise<void>;
   onStartJob: (match: MatchRecord) => Promise<void>;
@@ -67,6 +69,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   isAdmin,
   loginSuccessNotice,
   onDismissLoginNotice,
+  profileReminderDismissed,
+  onDismissProfileReminder,
   onNavigate,
   onRespondOffer,
   onStartJob,
@@ -170,7 +174,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
     if (!account.phone?.trim()) {
       missing.push({
         key: 'phone',
-        label: isPidgin ? 'Phone number' : 'Phone number for direct shift contact',
+        label: isPidgin ? 'Phone number' : 'Phone number',
       });
     }
     if (!account.photoUrl?.trim() && !workerProfile?.photoUrl?.trim()) {
@@ -183,21 +187,19 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       if (!workerProfile) {
         missing.push({
           key: 'workerProfile',
-          label: isPidgin
-            ? 'Your handwork skills, travel distance & available days'
-            : 'Trade skills, travel radius & available work days',
+          label: isPidgin ? 'Skills & available days' : 'Skills & available days',
         });
       } else {
         if (!workerProfile.skills || workerProfile.skills.length === 0) {
           missing.push({
             key: 'skills',
-            label: isPidgin ? 'Your handwork skills' : 'At least one trade skill',
+            label: isPidgin ? 'Handwork skills' : 'Trade skills',
           });
         }
         if (!workerProfile.availabilityDays || workerProfile.availabilityDays.length === 0) {
           missing.push({
             key: 'availability',
-            label: isPidgin ? 'Your free work days' : 'Weekly availability days',
+            label: isPidgin ? 'Free work days' : 'Available days',
           });
         }
       }
@@ -205,31 +207,39 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
       if (!account.businessType?.trim()) {
         missing.push({
           key: 'businessType',
-          label: isPidgin ? 'Type of work/business' : 'Business or household type',
+          label: isPidgin ? 'Business type' : 'Business type',
         });
       }
       if (!account.address?.trim()) {
         missing.push({
           key: 'address',
-          label: isPidgin ? 'Business or site address' : 'Business or primary site address',
+          label: isPidgin ? 'Site address' : 'Site address',
         });
       }
     }
     if (account.verificationStatus === 'unverified') {
       missing.push({
         key: 'verification',
-        label: isPidgin ? 'ID verification note' : 'Identity verification note (for Verified badge)',
+        label: isPidgin ? 'ID verification' : 'ID verification',
       });
     } else if (account.verificationStatus === 'rejected') {
       missing.push({
         key: 'verificationRejected',
-        label: isPidgin
-          ? 'Update your ID verification note'
-          : 'Updated ID verification note (previous submission needs review)',
+        label: isPidgin ? 'Updated ID note' : 'Updated ID verification',
       });
     }
     return missing;
   }, [account, workerProfile, isPidgin]);
+
+  const roleProfilePrompt = isEmployer
+    ? isPidgin
+      ? 'Complete your profile make verified workers fit trust and accept your work'
+      : 'Complete your profile to attract and hire verified workers'
+    : account.role === 'admin'
+      ? 'Complete your account profile details'
+      : isPidgin
+        ? 'Complete your profile make work match you quick'
+        : 'Complete your profile to get matched with jobs';
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
@@ -349,38 +359,29 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         ))}
       </section>
 
-      {/* Missing Profile Information Reminder */}
-      {missingProfileItems.length > 0 && (
-        <Alert
-          tone="warning"
-          title={
-            isPidgin
-              ? `Complete your profile (${missingProfileItems.length} item${missingProfileItems.length === 1 ? '' : 's'} remain)`
-              : `Complete your profile for a better experience (${missingProfileItems.length} item${missingProfileItems.length === 1 ? '' : 's'} missing)`
-          }
-        >
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="space-y-1.5">
-              <p>
-                {isPidgin
-                  ? 'Add dis remaining information so employers and workers fit connect with you faster:'
-                  : 'Add these missing profile details to improve job matching and trust across the platform:'}
-              </p>
-              <ul className="list-disc pl-5 text-xs space-y-0.5 text-amber-950/90">
-                {missingProfileItems.map((item) => (
-                  <li key={item.key}>{item.label}</li>
-                ))}
-              </ul>
+      {/* Brief Role-Specific Incomplete Profile Reminder (Cancelable) */}
+      {missingProfileItems.length > 0 && !profileReminderDismissed && (
+        <Alert tone="warning" title={roleProfilePrompt}>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-xs text-amber-950/90">
+              <span className="font-bold">{isPidgin ? 'Wey remain:' : 'Missing:'}</span>{' '}
+              {missingProfileItems.map((item) => item.label).join(' · ')}
+            </p>
+            <div className="flex items-center gap-2 shrink-0">
+              <Button size="sm" variant="amber" onClick={() => onNavigate('profile')}>
+                <span>{isPidgin ? 'Complete profile' : 'Complete profile'}</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </Button>
+              <button
+                type="button"
+                onClick={onDismissProfileReminder}
+                aria-label="Ignore incomplete profile reminder"
+                className="min-h-[36px] px-2.5 inline-flex items-center gap-1 rounded-xl text-xs font-bold text-amber-900 hover:bg-amber-100 cursor-pointer whitespace-nowrap"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{isPidgin ? 'Ignore' : 'Ignore'}</span>
+              </button>
             </div>
-            <Button
-              size="sm"
-              variant="amber"
-              onClick={() => onNavigate('profile')}
-              className="shrink-0 self-start sm:self-center"
-            >
-              <span>{isPidgin ? 'Complete profile' : 'Complete profile'}</span>
-              <ArrowRight className="w-4 h-4" aria-hidden="true" />
-            </Button>
           </div>
         </Alert>
       )}
