@@ -1,0 +1,59 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand: #064E3B;
+  --color-brand-mid: #047857;
+  --color-brand-light: #ECFDF5;
+  --color-accent: #D97706;
+  --color-accent-bright: #F59E0B;
+  --color-ink: #0F172A;
+
+  --font-display: "Alfa Slab One", Georgia, serif;
+  --font-sans: "Atkinson Hyperlegible", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: #0F172A;
+    background-color: #F8FAFC;
+    -webkit-tap-highlight-color: transparent;
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, .font-signboard {
+    font-family: var(--font-display);
+    letter-spacing: 0.01em;
+    text-wrap: balance;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  :focus-visible {
+    outline: 2px solid #047857;
+    outline-offset: 2px;
+  }
+}
+
+.hero-emerald-surface {
+  background: linear-gradient(145deg, #064E3B 0%, #065F46 60%, #047857 100%);
+  border: 1px solid #064E3B;
+  box-shadow: 0 14px 30px -12px rgba(6, 78, 59, 0.28);
+}
+
+.card-surface {
+  background-color: #FFFFFF;
+  border: 1px solid #E2E8F0;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
