@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
@@ -10,6 +10,7 @@ import {
   RefreshCw,
   UserPlus,
 } from 'lucide-react';
+import { formatAreaLabel, parseAreaState } from '../data/nigeria';
 import {
   loginUser,
   registerUser,
@@ -17,7 +18,8 @@ import {
   resetPasswordWithToken,
   type SessionUser,
 } from '../services/apiService';
-import type { Language } from '../types/ijobconnect';
+import type { Language, UserRole } from '../types/ijobconnect';
+import { LocationSelectorFields } from './LocationSelectorFields';
 import { Alert, Button, Field, TextInput } from './ui/Primitives';
 
 export type AuthMode = 'sign-in' | 'register' | 'forgot-password' | 'reset-password';
@@ -80,8 +82,17 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   onAuthSuccess,
   onBackHome,
 }) => {
+  const parsedDefaultArea = parseAreaState(undefined);
+  const [role, setRole] = useState<Exclude<UserRole, 'admin'>>('job-seeker');
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
+  const [phone, setPhone] = useState('');
+  const [selectedState, setSelectedState] = useState(parsedDefaultArea.state);
+  const [selectedCity, setSelectedCity] = useState(parsedDefaultArea.city);
+  const [selectedArea, setSelectedArea] = useState(parsedDefaultArea.area);
+  const [customArea, setCustomArea] = useState('');
+  const [isCustomArea, setIsCustomArea] = useState(false);
+  const [consentAccepted, setConsentAccepted] = useState(false);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -93,6 +104,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [previewResetUrl, setPreviewResetUrl] = useState('');
   const [resetSuccess, setResetSuccess] = useState(false);
   const [activeResetToken, setActiveResetToken] = useState(resetToken);
+
+  // Flash auth/invalid-credentials error and automatically hide it after a few seconds
+  useEffect(() => {
+    if (!error) return;
+    const timer = window.setTimeout(() => setError(''), 5000);
+    return () => window.clearTimeout(timer);
+  }, [error]);
 
   const switchTo = (next: AuthMode) => {
     setError('');
@@ -140,6 +158,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       setError('Please enter a valid email address.');
       return;
     }
+    if (isCustomArea && !customArea.trim()) {
+      setError(`Please enter your specific area or street in ${selectedCity}.`);
+      return;
+    }
     if (password.length < 6) {
       setError('Password must be at least 6 characters.');
       return;
@@ -148,6 +170,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       setError('Passwords do not match. Please re-enter the same password.');
       return;
     }
+    if (!consentAccepted) {
+      setError('Please accept the pilot data consent notice to continue.');
+      return;
+    }
+
+    const chosenArea = (isCustomArea ? customArea.trim() : selectedArea) || selectedCity;
+    const resolvedArea = formatAreaLabel(chosenArea, selectedCity, selectedState);
 
     setSubmitting(true);
     try {
@@ -155,6 +184,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         name: trimmedName,
         email: trimmedEmail,
         password,
+        phone: phone.trim(),
+        role,
+        area: resolvedArea,
+        consentAccepted,
       });
       onAuthSuccess(res.user, res.previewActivationUrl);
     } catch (err) {
@@ -399,6 +432,31 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             {/* REGISTER FORM */}
             {mode === 'register' && (
               <form onSubmit={handleRegisterSubmit} className="space-y-4" noValidate>
+                <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 border border-slate-200 rounded-xl">
+                  <button
+                    type="button"
+                    onClick={() => setRole('job-seeker')}
+                    className={`min-h-[42px] px-3 py-2 rounded-lg text-xs sm:text-sm font-bold cursor-pointer transition-colors ${
+                      role === 'job-seeker'
+                        ? 'bg-[#047857] text-white shadow-2xs'
+                        : 'text-slate-700 hover:bg-white'
+                    }`}
+                  >
+                    {t('roleJobSeeker')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRole('employer')}
+                    className={`min-h-[42px] px-3 py-2 rounded-lg text-xs sm:text-sm font-bold cursor-pointer transition-colors ${
+                      role === 'employer'
+                        ? 'bg-[#047857] text-white shadow-2xs'
+                        : 'text-slate-700 hover:bg-white'
+                    }`}
+                  >
+                    {t('roleEmployer')}
+                  </button>
+                </div>
+
                 <Field label={t('fullNameLabel')} htmlFor="reg-name" required>
                   <TextInput
                     id="reg-name"
@@ -411,22 +469,51 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   />
                 </Field>
 
-                <Field
-                  label="Email address"
-                  htmlFor="reg-email"
-                  hint="We will generate an activation link for this email."
-                  required
-                >
-                  <TextInput
-                    id="reg-email"
-                    type="email"
-                    autoComplete="email"
-                    placeholder="you@example.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <Field
+                    label="Email address"
+                    htmlFor="reg-email"
+                    hint="We will send an activation link."
                     required
-                  />
-                </Field>
+                  >
+                    <TextInput
+                      id="reg-email"
+                      type="email"
+                      autoComplete="email"
+                      placeholder="you@example.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      required
+                    />
+                  </Field>
+
+                  <Field label={t('phoneLabel')} htmlFor="reg-phone" hint="Optional now, add in profile">
+                    <TextInput
+                      id="reg-phone"
+                      type="tel"
+                      autoComplete="tel"
+                      placeholder="+234 803 000 0000"
+                      value={phone}
+                      onChange={(e) => setPhone(e.target.value)}
+                    />
+                  </Field>
+                </div>
+
+                <LocationSelectorFields
+                  idPrefix="reg"
+                  selectedState={selectedState}
+                  selectedCity={selectedCity}
+                  selectedArea={selectedArea}
+                  customArea={customArea}
+                  isCustomArea={isCustomArea}
+                  onChange={(next) => {
+                    setSelectedState(next.state);
+                    setSelectedCity(next.city);
+                    setSelectedArea(next.area);
+                    setCustomArea(next.customArea);
+                    setIsCustomArea(next.isCustomArea);
+                  }}
+                />
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <Field
@@ -490,6 +577,16 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                     </div>
                   </Field>
                 </div>
+
+                <label className="flex items-start gap-3 bg-amber-50/70 border border-amber-200 rounded-xl p-3.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={consentAccepted}
+                    onChange={(e) => setConsentAccepted(e.target.checked)}
+                    className="w-4 h-4 mt-0.5 accent-[#047857] shrink-0"
+                  />
+                  <span className="text-xs text-slate-800 leading-snug">{t('consentText')}</span>
+                </label>
 
                 <Button
                   type="submit"

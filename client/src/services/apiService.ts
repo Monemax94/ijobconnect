@@ -106,6 +106,13 @@ export async function registerUser(input: {
   name: string;
   email: string;
   password: string;
+  phone?: string;
+  role?: Exclude<UserRole, 'admin'>;
+  area?: string;
+  businessType?: string;
+  address?: string;
+  consentAccepted?: boolean;
+  assistedByResearcher?: boolean;
 }): Promise<{
   token: string;
   user: SessionUser;
@@ -128,11 +135,14 @@ export async function registerUser(input: {
 export async function loginUser(input: {
   email: string;
   password: string;
-}): Promise<{ token: string; user: SessionUser }> {
-  const res = await apiFetch<{ token: string; user: SessionUser }>('/api/auth/login', {
-    method: 'POST',
-    body: JSON.stringify(input),
-  });
+}): Promise<{ token: string; user: SessionUser; account?: UserAccount | null }> {
+  const res = await apiFetch<{ token: string; user: SessionUser; account?: UserAccount | null }>(
+    '/api/auth/login',
+    {
+      method: 'POST',
+      body: JSON.stringify(input),
+    },
+  );
   setAuthToken(res.token);
   return res;
 }

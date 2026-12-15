@@ -221,7 +221,7 @@ export const WorkerProfileScreen: React.FC<WorkerProfileScreenProps> = ({
         phone: phone.trim(),
         businessType: '',
         area: areaName,
-        address: '',
+        address: account.address || '',
       });
       pushToast('Profile and availability saved', 'success');
     } catch (err) {

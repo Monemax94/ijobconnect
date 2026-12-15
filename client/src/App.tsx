@@ -164,37 +164,70 @@ export default function App() {
     };
   }, [userMenuOpen, joinMenuOpen]);
 
-  const loadWorkspaceData = useCallback(async (user: SessionUser) => {
-    setLoadingData(true);
-    try {
-      const [acct, wp, jobsList, offersList, empJobs, empMatches, notifs, cfg] =
-        await Promise.all([
-          getUserAccount(user.uid),
-          getWorkerProfile(user.uid),
-          fetchOpenJobs(),
-          fetchWorkerMatches(user.uid),
-          fetchEmployerJobs(user.uid),
-          fetchEmployerMatches(user.uid),
-          fetchUserNotifications(user.uid),
-          fetchMatchingSettings(),
-        ]);
-      setAccount(acct);
-      setWorkerProfile(wp);
-      setOpenJobs(jobsList);
-      setMyOffers(offersList);
-      setMyJobs(empJobs);
-      setEmployerMatches(empMatches);
-      setNotifications(notifs);
-      setMatchingSettings(cfg);
-      if (!acct) {
-        setRoute('onboarding');
+  // Auto-dismiss flash notices after a few seconds
+  useEffect(() => {
+    if (!loginSuccessNotice) return;
+    const timer = window.setTimeout(() => setLoginSuccessNotice(''), 4500);
+    return () => window.clearTimeout(timer);
+  }, [loginSuccessNotice]);
+
+  useEffect(() => {
+    if (!activationNotice) return;
+    const timer = window.setTimeout(() => setActivationNotice(''), 5000);
+    return () => window.clearTimeout(timer);
+  }, [activationNotice]);
+
+  useEffect(() => {
+    if (!authError) return;
+    const timer = window.setTimeout(() => setAuthError(''), 5000);
+    return () => window.clearTimeout(timer);
+  }, [authError]);
+
+  const hasRequiredRegistrationFields = (acct: UserAccount | null): boolean =>
+    Boolean(acct && acct.name.trim().length >= 2 && acct.area.trim().length > 0 && acct.role);
+
+  const loadWorkspaceData = useCallback(
+    async (
+      user: SessionUser,
+      opts?: { redirectToDashboardOnReady?: boolean; loginMessage?: string },
+    ) => {
+      setLoadingData(true);
+      try {
+        const [acct, wp, jobsList, offersList, empJobs, empMatches, notifs, cfg] =
+          await Promise.all([
+            getUserAccount(user.uid),
+            getWorkerProfile(user.uid),
+            fetchOpenJobs(),
+            fetchWorkerMatches(user.uid),
+            fetchEmployerJobs(user.uid),
+            fetchEmployerMatches(user.uid),
+            fetchUserNotifications(user.uid),
+            fetchMatchingSettings(),
+          ]);
+        setAccount(acct);
+        setWorkerProfile(wp);
+        setOpenJobs(jobsList);
+        setMyOffers(offersList);
+        setMyJobs(empJobs);
+        setEmployerMatches(empMatches);
+        setNotifications(notifs);
+        setMatchingSettings(cfg);
+        if (!hasRequiredRegistrationFields(acct)) {
+          setRoute('onboarding');
+        } else if (opts?.redirectToDashboardOnReady) {
+          if (opts.loginMessage) {
+            setLoginSuccessNotice(opts.loginMessage);
+          }
+          setRoute('dashboard');
+        }
+      } catch (err) {
+        setAuthError(err instanceof Error ? err.message : 'Unable to load workspace data.');
+      } finally {
+        setLoadingData(false);
       }
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Unable to load workspace data.');
-    } finally {
-      setLoadingData(false);
-    }
-  }, []);
+    },
+    [],
+  );
 
   // Initialize server health + URL email activation / password reset token links
   useEffect(() => {
@@ -223,11 +256,10 @@ export default function App() {
           setEmailVerified(true);
           setPreviewActivationUrl(undefined);
           setActivationNotice('Your email is confirmed. Welcome to iJobConnect.');
-          if (res.user.hasOnboarded) {
-            setLoginSuccessNotice(`Login successful! Welcome, ${res.user.name || res.user.email}.`);
-            setRoute('dashboard');
-          }
-          await loadWorkspaceData(res.user);
+          await loadWorkspaceData(res.user, {
+            redirectToDashboardOnReady: true,
+            loginMessage: `Login successful! Welcome, ${res.user.name || res.user.email}.`,
+          });
         } catch (err) {
           if (active) {
             setAuthError(err instanceof Error ? err.message : 'Activation link is invalid or expired.');
@@ -252,19 +284,20 @@ export default function App() {
     };
   }, [loadWorkspaceData]);
 
-  // Redirect away from auth screens once user is signed in and verified
+  // Redirect away from auth screens once user is signed in, verified, and workspace data has loaded
   useEffect(() => {
     if (
       sessionUser &&
       emailVerified &&
+      !loadingData &&
       (route === 'sign-in' ||
         route === 'register' ||
         route === 'forgot-password' ||
         route === 'reset-password')
     ) {
-      setRoute(account ? 'dashboard' : 'onboarding');
+      setRoute(hasRequiredRegistrationFields(account) ? 'dashboard' : 'onboarding');
     }
-  }, [sessionUser, emailVerified, account, route]);
+  }, [sessionUser, emailVerified, loadingData, account, route]);
 
   // Poll offers, employer matches & notifications every 30s while tab is visible
   useEffect(() => {
@@ -291,12 +324,10 @@ export default function App() {
     setPreviewActivationUrl(nextPreviewUrl);
 
     if (user.emailVerified) {
-      setLoginSuccessNotice(
-        lang === 'pcm'
-          ? `Login successful! Welcome back, ${user.name || user.email}.`
-          : `Login successful! Welcome back, ${user.name || user.email}.`,
-      );
-      void loadWorkspaceData(user);
+      void loadWorkspaceData(user, {
+        redirectToDashboardOnReady: true,
+        loginMessage: `Login successful! Welcome back, ${user.name || user.email}.`,
+      });
     }
   };
 
@@ -307,11 +338,10 @@ export default function App() {
     setEmailVerified(true);
     setPreviewActivationUrl(undefined);
     setActivationNotice('Your email is confirmed. Welcome to iJobConnect.');
-    if (res.user.hasOnboarded) {
-      setLoginSuccessNotice(`Login successful! Welcome, ${res.user.name || res.user.email}.`);
-      setRoute('dashboard');
-    }
-    await loadWorkspaceData(res.user);
+    await loadWorkspaceData(res.user, {
+      redirectToDashboardOnReady: true,
+      loginMessage: `Login successful! Welcome, ${res.user.name || res.user.email}.`,
+    });
   };
 
   const handleCheckEmailVerified = async (): Promise<boolean> => {
@@ -320,11 +350,10 @@ export default function App() {
     setSessionUser(res.user);
     setEmailVerified(verified);
     if (verified) {
-      await loadWorkspaceData(res.user);
-      if (route === 'sign-in' || route === 'register' || route === 'forgot-password') {
-        setLoginSuccessNotice(`Login successful! Welcome, ${res.user.name || res.user.email}.`);
-        setRoute(res.account ? 'dashboard' : 'onboarding');
-      }
+      await loadWorkspaceData(res.user, {
+        redirectToDashboardOnReady: true,
+        loginMessage: `Login successful! Welcome, ${res.user.name || res.user.email}.`,
+      });
     }
     return verified;
   };
@@ -379,23 +408,25 @@ export default function App() {
       );
     }
 
-    if (sessionUser && emailVerified && loadingData && !account && route !== 'onboarding') {
+    if (sessionUser && emailVerified && loadingData && !account && !isPublicInfoRoute) {
       return <Spinner label={t('loadingText')} />;
     }
 
-    if (sessionUser && emailVerified && !account && !isPublicInfoRoute) {
+    if (sessionUser && emailVerified && !hasRequiredRegistrationFields(account) && !isPublicInfoRoute) {
       return (
         <OnboardingScreen
+          key={account?.uid || sessionUser.uid}
           t={t}
           lang={lang}
           defaultName={sessionUser.name || ''}
           defaultEmail={sessionUser.email || ''}
-          existingAccount={null}
+          existingAccount={account}
           onSave={async (payload) => {
-            await saveUserAccount(sessionUser.uid, payload, true);
-            await loadWorkspaceData(sessionUser);
-            setLoginSuccessNotice(`Account ready! Welcome to iJobConnect, ${payload.name}.`);
-            setRoute('dashboard');
+            await saveUserAccount(sessionUser.uid, payload, !account);
+            await loadWorkspaceData(sessionUser, {
+              redirectToDashboardOnReady: true,
+              loginMessage: `Account saved! Welcome to iJobConnect, ${payload.name}.`,
+            });
           }}
         />
       );
@@ -422,6 +453,7 @@ export default function App() {
         if (!sessionUser || !emailVerified) return null;
         return (
           <OnboardingScreen
+            key={account?.uid || sessionUser.uid}
             t={t}
             lang={lang}
             defaultName={sessionUser.name || ''}
@@ -429,8 +461,10 @@ export default function App() {
             existingAccount={account}
             onSave={async (payload) => {
               await saveUserAccount(sessionUser.uid, payload, !account);
-              await loadWorkspaceData(sessionUser);
-              setRoute('dashboard');
+              await loadWorkspaceData(sessionUser, {
+                redirectToDashboardOnReady: true,
+                loginMessage: `Account updated! Welcome back, ${payload.name}.`,
+              });
             }}
           />
         );
@@ -477,6 +511,7 @@ export default function App() {
         if (!sessionUser || !account) return null;
         return (
           <WorkerProfileScreen
+            key={account.uid}
             t={t}
             lang={lang}
             account={account}

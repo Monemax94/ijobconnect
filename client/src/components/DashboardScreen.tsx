@@ -29,7 +29,6 @@ import type {
   UserAccount,
   WorkerProfile,
 } from '../types/ijobconnect';
-import { TRADE_IMAGES, TradeImage, getTradeImageForSkills } from './TradeImage';
 import { Alert, Button, Card } from './ui/Primitives';
 import { useToast } from './ui/Toast';
 
@@ -79,7 +78,11 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   const isPidgin = lang === 'pcm';
 
   useEffect(() => {
-    if (loginSuccessNotice && toastedNoticeRef.current !== loginSuccessNotice) {
+    if (!loginSuccessNotice) {
+      toastedNoticeRef.current = '';
+      return;
+    }
+    if (toastedNoticeRef.current !== loginSuccessNotice) {
       toastedNoticeRef.current = loginSuccessNotice;
       pushToast(loginSuccessNotice, 'success');
     }
@@ -153,16 +156,6 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         },
       ];
 
-  const heroImage = isEmployer
-    ? TRADE_IMAGES.employerBriefing
-    : isAdminAccount
-      ? TRADE_IMAGES.hero
-      : TRADE_IMAGES.workerPhone;
-
-  const heroAlt = isEmployer
-    ? 'Nigerian contractor discussing daily site work with tradespeople'
-    : 'Nigerian artisan checking shift match alert on his smartphone';
-
   const verificationLabel =
     account.verificationStatus === 'verified'
       ? t('verifiedBadge')
@@ -171,6 +164,72 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         : account.verificationStatus === 'rejected'
           ? t('rejectedBadge')
           : t('unverifiedBadge');
+
+  const missingProfileItems = useMemo(() => {
+    const missing: { key: string; label: string }[] = [];
+    if (!account.phone?.trim()) {
+      missing.push({
+        key: 'phone',
+        label: isPidgin ? 'Phone number' : 'Phone number for direct shift contact',
+      });
+    }
+    if (!account.photoUrl?.trim() && !workerProfile?.photoUrl?.trim()) {
+      missing.push({
+        key: 'photo',
+        label: isPidgin ? 'Profile photo' : 'Profile photo',
+      });
+    }
+    if (account.role === 'job-seeker') {
+      if (!workerProfile) {
+        missing.push({
+          key: 'workerProfile',
+          label: isPidgin
+            ? 'Your handwork skills, travel distance & available days'
+            : 'Trade skills, travel radius & available work days',
+        });
+      } else {
+        if (!workerProfile.skills || workerProfile.skills.length === 0) {
+          missing.push({
+            key: 'skills',
+            label: isPidgin ? 'Your handwork skills' : 'At least one trade skill',
+          });
+        }
+        if (!workerProfile.availabilityDays || workerProfile.availabilityDays.length === 0) {
+          missing.push({
+            key: 'availability',
+            label: isPidgin ? 'Your free work days' : 'Weekly availability days',
+          });
+        }
+      }
+    } else if (account.role === 'employer') {
+      if (!account.businessType?.trim()) {
+        missing.push({
+          key: 'businessType',
+          label: isPidgin ? 'Type of work/business' : 'Business or household type',
+        });
+      }
+      if (!account.address?.trim()) {
+        missing.push({
+          key: 'address',
+          label: isPidgin ? 'Business or site address' : 'Business or primary site address',
+        });
+      }
+    }
+    if (account.verificationStatus === 'unverified') {
+      missing.push({
+        key: 'verification',
+        label: isPidgin ? 'ID verification note' : 'Identity verification note (for Verified badge)',
+      });
+    } else if (account.verificationStatus === 'rejected') {
+      missing.push({
+        key: 'verificationRejected',
+        label: isPidgin
+          ? 'Update your ID verification note'
+          : 'Updated ID verification note (previous submission needs review)',
+      });
+    }
+    return missing;
+  }, [account, workerProfile, isPidgin]);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
@@ -201,104 +260,77 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         </div>
       )}
 
-      {/* Workspace Header Split */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-        <div className="lg:col-span-7 hero-emerald-surface rounded-2xl p-6 sm:p-7 text-white flex flex-col justify-between gap-5">
-          <div className="flex items-start justify-between gap-4">
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-amber-300">
-                <span className="capitalize">{account.role.replace('-', ' ')} dashboard</span>
-                <span aria-hidden="true">·</span>
-                <span>{account.area || 'Nigeria'}</span>
-                <span aria-hidden="true">·</span>
-                <span className="inline-flex items-center gap-1">
-                  <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                  {verificationLabel}
-                </span>
-              </div>
-              <h1 className="text-2xl sm:text-3xl text-white leading-tight">
-                {isPidgin ? `Welcome back, ${account.name.split(' ')[0]}` : `Welcome back, ${account.name.split(' ')[0]}`}
-              </h1>
-              <p className="text-sm text-emerald-50/90 max-w-xl">
-                {isEmployer
-                  ? isPidgin
-                    ? 'Post daily work, check matched hands, and confirm who go report for site.'
-                    : 'Post daily shifts, inspect ranked candidates, and confirm workers on site.'
-                  : isPidgin
-                    ? 'Check work wey match your handwork, respond to offers, and manage your free days.'
-                    : 'Track your active shift offers, browse nearby jobs, and keep your availability current.'}
-              </p>
-            </div>
-
-            {account.photoUrl || workerProfile?.photoUrl ? (
-              <img
-                src={account.photoUrl || workerProfile?.photoUrl}
-                alt={account.name}
-                referrerPolicy="no-referrer"
-                className="w-14 h-14 rounded-2xl object-cover border-2 border-white/30 shrink-0 hidden sm:block"
-              />
-            ) : null}
+      {/* Clean Full-Width Workspace Header (No Decorative Image) */}
+      <section className="hero-emerald-surface rounded-2xl p-6 sm:p-7 text-white flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+        <div className="space-y-2 max-w-2xl">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-amber-300">
+            <span className="capitalize">{account.role.replace('-', ' ')} dashboard</span>
+            <span aria-hidden="true">·</span>
+            <span>{account.area || 'Nigeria'}</span>
+            <span aria-hidden="true">·</span>
+            <span className="inline-flex items-center gap-1">
+              <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+              {verificationLabel}
+            </span>
           </div>
+          <h1 className="text-2xl sm:text-3xl text-white leading-tight">
+            {`Welcome back, ${account.name.split(' ')[0]}`}
+          </h1>
+          <p className="text-sm text-emerald-50/90">
+            {isEmployer
+              ? isPidgin
+                ? 'Post daily work, check matched hands, and confirm who go report for site.'
+                : 'Post daily shifts, inspect ranked candidates, and confirm workers on site.'
+              : isPidgin
+                ? 'Check work wey match your handwork, respond to offers, and manage your free days.'
+                : 'Track your active shift offers, browse nearby jobs, and keep your availability current.'}
+          </p>
+        </div>
 
-          <div className="flex flex-wrap items-center gap-3">
-            {isEmployer ? (
-              <>
-                <Button variant="amber" size="md" onClick={() => onNavigate('post-job')}>
-                  <PlusCircle className="w-4 h-4" aria-hidden="true" />
-                  <span>{t('tilePostJob')}</span>
-                </Button>
-                <Button
-                  variant="outline"
-                  size="md"
-                  onClick={() => onNavigate('my-jobs')}
-                  className="bg-white text-slate-900 border-white hover:bg-emerald-50"
-                >
-                  <span>{t('tileMyJobs')}</span>
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button variant="amber" size="md" onClick={() => onNavigate('jobs')}>
-                  <Briefcase className="w-4 h-4" aria-hidden="true" />
-                  <span>{t('tileFindJobs')}</span>
-                </Button>
-                <Button
-                  variant="outline"
-                  size="md"
-                  onClick={() => onNavigate('offers')}
-                  className="bg-white text-slate-900 border-white hover:bg-emerald-50"
-                >
-                  <span>{t('tileMyOffers')}</span>
-                </Button>
-              </>
-            )}
-
-            {isAdminAccount && (
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
+          {isEmployer ? (
+            <>
+              <Button variant="amber" size="md" onClick={() => onNavigate('post-job')}>
+                <PlusCircle className="w-4 h-4" aria-hidden="true" />
+                <span>{t('tilePostJob')}</span>
+              </Button>
               <Button
                 variant="outline"
                 size="md"
-                onClick={() => onNavigate('admin')}
-                className="bg-emerald-950 text-amber-300 border-emerald-700 hover:bg-emerald-900"
+                onClick={() => onNavigate('my-jobs')}
+                className="bg-white text-slate-900 border-white hover:bg-emerald-50"
               >
-                <Sliders className="w-4 h-4" aria-hidden="true" />
-                <span>{t('navAdmin')}</span>
+                <span>{t('tileMyJobs')}</span>
               </Button>
-            )}
-          </div>
-        </div>
+            </>
+          ) : (
+            <>
+              <Button variant="amber" size="md" onClick={() => onNavigate('jobs')}>
+                <Briefcase className="w-4 h-4" aria-hidden="true" />
+                <span>{t('tileFindJobs')}</span>
+              </Button>
+              <Button
+                variant="outline"
+                size="md"
+                onClick={() => onNavigate('offers')}
+                className="bg-white text-slate-900 border-white hover:bg-emerald-50"
+              >
+                <span>{t('tileMyOffers')}</span>
+              </Button>
+            </>
+          )}
 
-        <div className="lg:col-span-5 relative rounded-2xl overflow-hidden border border-slate-200 min-h-[200px]">
-          <TradeImage src={heroImage} alt={heroAlt} className="w-full h-full object-cover" />
-          <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/20 to-transparent flex flex-col justify-end p-5">
-            <p className="text-xs font-bold text-amber-300">
-              {isEmployer ? 'Employer Site Board' : 'Artisan Daily Schedule'}
-            </p>
-            <p className="text-sm font-bold text-white mt-0.5">
-              {isEmployer
-                ? `${activeEmployerJobs.length} active shift${activeEmployerJobs.length === 1 ? '' : 's'} · ${awaitingEmployerConfirmation.length} awaiting confirmation`
-                : `${activeWorkerOffers.length} active offer${activeWorkerOffers.length === 1 ? '' : 's'} · ${openJobs.length} open shifts nearby`}
-            </p>
-          </div>
+          {isAdminAccount && (
+            <Button
+              variant="outline"
+              size="md"
+              onClick={() => onNavigate('admin')}
+              className="bg-emerald-950 text-amber-300 border-emerald-700 hover:bg-emerald-900"
+            >
+              <Sliders className="w-4 h-4" aria-hidden="true" />
+              <span>{t('navAdmin')}</span>
+            </Button>
+          )}
         </div>
       </section>
 
@@ -317,32 +349,37 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
         ))}
       </section>
 
-      {/* Setup Reminders (Only shown if incomplete) */}
-      {!isEmployer && !workerProfile && (
-        <Alert tone="warning" title={isPidgin ? 'Complete your worker profile' : 'Complete your worker profile'}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span>
-              {isPidgin
-                ? 'Add your handwork and free days make jobs fit rank for you.'
-                : 'Add your skills, travel radius, and open days to unlock personalized match scores.'}
-            </span>
-            <Button size="sm" variant="amber" onClick={() => onNavigate('profile')}>
-              {t('tileMyProfile')}
-            </Button>
-          </div>
-        </Alert>
-      )}
-
-      {account.verificationStatus === 'unverified' && (
-        <Alert tone="info" title={isPidgin ? 'Verify your account' : 'Get your Verified badge'}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span>
-              {isPidgin
-                ? 'Submit short ID note for Profile make people trust you quick.'
-                : 'Submit an ID reference in Profile so hirers and workers see your verified badge.'}
-            </span>
-            <Button size="sm" variant="outline" onClick={() => onNavigate('profile')}>
-              {t('navProfile')}
+      {/* Missing Profile Information Reminder */}
+      {missingProfileItems.length > 0 && (
+        <Alert
+          tone="warning"
+          title={
+            isPidgin
+              ? `Complete your profile (${missingProfileItems.length} item${missingProfileItems.length === 1 ? '' : 's'} remain)`
+              : `Complete your profile for a better experience (${missingProfileItems.length} item${missingProfileItems.length === 1 ? '' : 's'} missing)`
+          }
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1.5">
+              <p>
+                {isPidgin
+                  ? 'Add dis remaining information so employers and workers fit connect with you faster:'
+                  : 'Add these missing profile details to improve job matching and trust across the platform:'}
+              </p>
+              <ul className="list-disc pl-5 text-xs space-y-0.5 text-amber-950/90">
+                {missingProfileItems.map((item) => (
+                  <li key={item.key}>{item.label}</li>
+                ))}
+              </ul>
+            </div>
+            <Button
+              size="sm"
+              variant="amber"
+              onClick={() => onNavigate('profile')}
+              className="shrink-0 self-start sm:self-center"
+            >
+              <span>{isPidgin ? 'Complete profile' : 'Complete profile'}</span>
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </Button>
           </div>
         </Alert>
@@ -575,47 +612,40 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                   </Card>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    {topMatchedJobs.map(({ job, score, distanceKm }) => {
-                      const photo = getTradeImageForSkills(job.requiredSkills);
-                      return (
-                        <button
-                          key={job.id}
-                          type="button"
-                          onClick={() => onNavigate('jobs')}
-                          className="card-surface rounded-2xl overflow-hidden text-left hover:border-[#047857] transition-colors cursor-pointer flex flex-col group"
-                        >
-                          <div className="aspect-[16/9] w-full overflow-hidden bg-slate-100 relative">
-                            <TradeImage
-                              src={photo.src}
-                              alt={photo.alt}
-                              className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-200"
-                            />
-                            <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-transparent to-transparent flex items-end justify-between p-3">
-                              <span className="text-xs font-bold text-amber-300 truncate">
-                                {job.areaName}
-                              </span>
-                              <span className="text-sm font-bold text-white tabular-nums shrink-0">
-                                ₦{job.payPerDay.toLocaleString()}
-                              </span>
-                            </div>
-                          </div>
-                          <div className="p-3.5 space-y-1">
-                            <p className="text-sm font-bold text-slate-900 truncate">{job.title}</p>
-                            <p className="text-xs text-slate-600 tabular-nums truncate">
-                              {job.requiredSkills
-                                .map((id) => getSkillLabel(id, lang))
-                                .slice(0, 2)
-                                .join(' · ')}
+                    {topMatchedJobs.map(({ job, score, distanceKm }) => (
+                      <button
+                        key={job.id}
+                        type="button"
+                        onClick={() => onNavigate('jobs')}
+                        className="card-surface rounded-2xl p-4 text-left hover:border-[#047857] transition-colors cursor-pointer flex flex-col justify-between gap-3"
+                      >
+                        <div className="space-y-1.5">
+                          <div className="flex items-start justify-between gap-2">
+                            <p className="text-sm font-bold text-slate-900 leading-snug">
+                              {job.title}
                             </p>
-                            <p className="text-xs font-bold text-[#047857] tabular-nums pt-0.5">
-                              {workerProfile
-                                ? `${Math.round(score * 100)}% match · ${distanceKm} km`
-                                : job.dateStr}
-                            </p>
+                            <span className="text-sm font-bold text-[#064E3B] tabular-nums shrink-0 font-mono">
+                              ₦{job.payPerDay.toLocaleString()}
+                            </span>
                           </div>
-                        </button>
-                      );
-                    })}
+                          <p className="text-xs text-slate-600 flex items-center gap-1 truncate">
+                            <MapPin className="w-3.5 h-3.5 shrink-0 text-slate-400" aria-hidden="true" />
+                            <span className="truncate">{job.areaName}</span>
+                          </p>
+                          <p className="text-xs text-slate-600 truncate">
+                            {job.requiredSkills
+                              .map((id) => getSkillLabel(id, lang))
+                              .slice(0, 2)
+                              .join(' · ')}
+                          </p>
+                        </div>
+                        <p className="text-xs font-bold text-[#047857] tabular-nums pt-2 border-t border-slate-100">
+                          {workerProfile
+                            ? `${Math.round(score * 100)}% match · ${distanceKm} km`
+                            : job.dateStr}
+                        </p>
+                      </button>
+                    ))}
                   </div>
                 )}
               </div>

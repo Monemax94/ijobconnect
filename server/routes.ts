@@ -87,13 +87,31 @@ function getRequestOrigin(req: express.Request): string | undefined {
   return host ? `${proto}://${host}` : undefined;
 }
 
+function hasCompletedRegistration(user: {
+  hasOnboarded?: boolean;
+  name?: string;
+  area?: string;
+  role?: string;
+  consentAccepted?: boolean;
+}): boolean {
+  return Boolean(
+    user.hasOnboarded ||
+      (user.name &&
+        String(user.name).trim().length >= 2 &&
+        user.area &&
+        String(user.area).trim().length > 0 &&
+        user.role &&
+        user.consentAccepted),
+  );
+}
+
 function toSessionUser(user: AuthedUserRecord) {
   return {
     uid: user.uid,
     name: user.name,
     email: user.email,
     emailVerified: user.emailVerified,
-    hasOnboarded: user.hasOnboarded,
+    hasOnboarded: hasCompletedRegistration(user),
     role: user.role,
   };
 }
@@ -184,6 +202,14 @@ export function createApiRouter() {
       const name = asString(req.body?.name);
       const email = asString(req.body?.email).toLowerCase();
       const password = typeof req.body?.password === 'string' ? req.body.password : '';
+      const phone = asString(req.body?.phone);
+      const rawRole = asString(req.body?.role);
+      const area = asString(req.body?.area);
+      const businessType = asString(req.body?.businessType);
+      const address = asString(req.body?.address);
+      const consentAccepted = asBoolean(req.body?.consentAccepted, false);
+      const consentVersion = asString(req.body?.consentVersion, 'NDPA-2023-v1');
+      const assistedByResearcher = asBoolean(req.body?.assistedByResearcher, false);
 
       if (name.length < 2 || name.length > 100) {
         res.status(400).json({ error: 'Please enter your full name (at least 2 characters).' });
@@ -214,6 +240,12 @@ export function createApiRouter() {
       const passwordHash = await hashPassword(password);
       const { raw: rawActivationToken, hash: activationTokenHash } = generateOpaqueToken();
       const isAdmin = email === getAdminEmail();
+      const safeRole: 'job-seeker' | 'employer' | 'admin' = isAdmin
+        ? 'admin'
+        : rawRole === 'employer'
+          ? 'employer'
+          : 'job-seeker';
+      const hasOnboarded = Boolean(area && consentAccepted);
 
       const created = await UserModel.create({
         uid,
@@ -223,11 +255,21 @@ export function createApiRouter() {
         emailVerified: false,
         activationTokenHash,
         activationTokenExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-        hasOnboarded: false,
-        role: isAdmin ? 'admin' : 'job-seeker',
+        hasOnboarded,
+        phone,
+        role: safeRole,
+        businessType: safeRole === 'employer' ? businessType : '',
+        area,
+        address: safeRole === 'employer' ? address : '',
         verificationStatus: 'unverified',
-        consentAccepted: false,
+        consentAccepted,
+        consentVersion,
+        assistedByResearcher,
       });
+
+      if (hasOnboarded) {
+        await logEvaluationEvent(uid, 'user_registered', { detail: safeRole });
+      }
 
       const mailRes = await sendActivationEmail({
         to: email,
@@ -283,6 +325,14 @@ export function createApiRouter() {
         return;
       }
 
+      const onboarded = hasCompletedRegistration({
+        hasOnboarded: Boolean(user.hasOnboarded),
+        name: String(user.name || ''),
+        area: String(user.area || ''),
+        role: String(user.role || ''),
+        consentAccepted: Boolean(user.consentAccepted),
+      });
+
       const token = signAuthToken(String(user.uid), String(user.email));
       res.json({
         token,
@@ -291,9 +341,10 @@ export function createApiRouter() {
           name: String(user.name),
           email: String(user.email),
           emailVerified: Boolean(user.emailVerified),
-          hasOnboarded: Boolean(user.hasOnboarded),
+          hasOnboarded: onboarded,
           role: (user.role as 'job-seeker' | 'employer' | 'admin') || 'job-seeker',
         },
+        account: onboarded ? toUserAccountDto(user as unknown as Record<string, unknown>) : null,
       });
     } catch (err) {
       next(err);
@@ -302,9 +353,10 @@ export function createApiRouter() {
 
   router.get('/auth/me', requireDb, requireAuth, (req: AuthedRequest, res: Response) => {
     const u = req.authUser!;
+    const onboarded = hasCompletedRegistration(u);
     res.json({
       user: toSessionUser(u),
-      account: u.hasOnboarded ? toUserAccountDto(u as unknown as Record<string, unknown>) : null,
+      account: onboarded ? toUserAccountDto(u as unknown as Record<string, unknown>) : null,
     });
   });
 
@@ -332,6 +384,14 @@ export function createApiRouter() {
       user.activationTokenExpiresAt = undefined;
       await user.save();
 
+      const onboarded = hasCompletedRegistration({
+        hasOnboarded: Boolean(user.hasOnboarded),
+        name: String(user.name || ''),
+        area: String(user.area || ''),
+        role: String(user.role || ''),
+        consentAccepted: Boolean(user.consentAccepted),
+      });
+
       const authToken = signAuthToken(String(user.uid), String(user.email));
       res.json({
         ok: true,
@@ -341,9 +401,10 @@ export function createApiRouter() {
           name: String(user.name),
           email: String(user.email),
           emailVerified: true,
-          hasOnboarded: Boolean(user.hasOnboarded),
+          hasOnboarded: onboarded,
           role: user.role,
         },
+        account: onboarded ? toUserAccountDto(user.toObject() as Record<string, unknown>) : null,
       });
     } catch (err) {
       next(err);
@@ -460,7 +521,7 @@ export function createApiRouter() {
 
   router.get('/account', requireDb, requireAuth, requireVerified, (req: AuthedRequest, res: Response) => {
     const u = req.authUser!;
-    if (!u.hasOnboarded) {
+    if (!hasCompletedRegistration(u)) {
       res.json({ account: null });
       return;
     }
@@ -477,8 +538,11 @@ export function createApiRouter() {
       const area = asString(req.body?.area);
       const address = asString(req.body?.address);
       const consentAccepted = asBoolean(req.body?.consentAccepted, authUser.consentAccepted);
-      const consentVersion = asString(req.body?.consentVersion, 'NDPA-2023-v1');
-      const assistedByResearcher = asBoolean(req.body?.assistedByResearcher, false);
+      const consentVersion = asString(req.body?.consentVersion, authUser.consentVersion || 'NDPA-2023-v1');
+      const assistedByResearcher = asBoolean(
+        req.body?.assistedByResearcher,
+        Boolean(authUser.assistedByResearcher),
+      );
 
       if (name.length < 2) {
         res.status(400).json({ error: 'Full name is required.' });
@@ -501,7 +565,7 @@ export function createApiRouter() {
         safeRole = 'admin';
       }
 
-      const wasNew = !authUser.hasOnboarded;
+      const wasNew = !hasCompletedRegistration(authUser);
       const updateSet: Record<string, unknown> = {
         name,
         phone,
@@ -510,14 +574,12 @@ export function createApiRouter() {
         area,
         address,
         hasOnboarded: true,
+        consentAccepted,
+        consentVersion,
+        assistedByResearcher,
       };
       if (req.body?.photoUrl !== undefined) {
         updateSet.photoUrl = photoCheck.value;
-      }
-      if (wasNew) {
-        updateSet.consentAccepted = consentAccepted;
-        updateSet.consentVersion = consentVersion;
-        updateSet.assistedByResearcher = assistedByResearcher;
       }
 
       const updated = await UserModel.findOneAndUpdate(
