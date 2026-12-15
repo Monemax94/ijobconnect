@@ -6,7 +6,7 @@ import {
   ChevronDown,
   ClipboardList,
   HelpCircle,
-  Home,
+  LayoutDashboard,
   LogIn,
   LogOut,
   Menu,
@@ -65,6 +65,7 @@ import type {
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider } from './components/ui/Toast';
 import { HomeScreen } from './components/HomeScreen';
+import { DashboardScreen } from './components/DashboardScreen';
 import { OnboardingScreen } from './components/OnboardingScreen';
 import { WorkerProfileScreen } from './components/WorkerProfileScreen';
 import { JobsAndOffersScreen } from './components/JobsAndOffersScreen';
@@ -88,6 +89,7 @@ export default function App() {
   const [resetToken, setResetToken] = useState('');
   const [dbOfflineWarning, setDbOfflineWarning] = useState(false);
   const [activationNotice, setActivationNotice] = useState('');
+  const [loginSuccessNotice, setLoginSuccessNotice] = useState('');
 
   const [account, setAccount] = useState<UserAccount | null>(null);
   const [workerProfile, setWorkerProfile] = useState<WorkerProfile | null>(null);
@@ -220,7 +222,11 @@ export default function App() {
           setSessionUser(res.user);
           setEmailVerified(true);
           setPreviewActivationUrl(undefined);
-          setActivationNotice('Your email is confirmed. Complete your setup to begin.');
+          setActivationNotice('Your email is confirmed. Welcome to iJobConnect.');
+          if (res.user.hasOnboarded) {
+            setLoginSuccessNotice(`Login successful! Welcome, ${res.user.name || res.user.email}.`);
+            setRoute('dashboard');
+          }
           await loadWorkspaceData(res.user);
         } catch (err) {
           if (active) {
@@ -256,7 +262,7 @@ export default function App() {
         route === 'forgot-password' ||
         route === 'reset-password')
     ) {
-      setRoute(account ? 'home' : 'onboarding');
+      setRoute(account ? 'dashboard' : 'onboarding');
     }
   }, [sessionUser, emailVerified, account, route]);
 
@@ -285,6 +291,11 @@ export default function App() {
     setPreviewActivationUrl(nextPreviewUrl);
 
     if (user.emailVerified) {
+      setLoginSuccessNotice(
+        lang === 'pcm'
+          ? `Login successful! Welcome back, ${user.name || user.email}.`
+          : `Login successful! Welcome back, ${user.name || user.email}.`,
+      );
       void loadWorkspaceData(user);
     }
   };
@@ -296,6 +307,10 @@ export default function App() {
     setEmailVerified(true);
     setPreviewActivationUrl(undefined);
     setActivationNotice('Your email is confirmed. Welcome to iJobConnect.');
+    if (res.user.hasOnboarded) {
+      setLoginSuccessNotice(`Login successful! Welcome, ${res.user.name || res.user.email}.`);
+      setRoute('dashboard');
+    }
     await loadWorkspaceData(res.user);
   };
 
@@ -307,7 +322,8 @@ export default function App() {
     if (verified) {
       await loadWorkspaceData(res.user);
       if (route === 'sign-in' || route === 'register' || route === 'forgot-password') {
-        setRoute(res.account ? 'home' : 'onboarding');
+        setLoginSuccessNotice(`Login successful! Welcome, ${res.user.name || res.user.email}.`);
+        setRoute(res.account ? 'dashboard' : 'onboarding');
       }
     }
     return verified;
@@ -326,6 +342,7 @@ export default function App() {
     setSessionUser(null);
     setEmailVerified(false);
     setPreviewActivationUrl(undefined);
+    setLoginSuccessNotice('');
     setAccount(null);
     setWorkerProfile(null);
     setOpenJobs([]);
@@ -377,13 +394,8 @@ export default function App() {
           onSave={async (payload) => {
             await saveUserAccount(sessionUser.uid, payload, true);
             await loadWorkspaceData(sessionUser);
-            if (isAdmin) {
-              setRoute('admin');
-            } else if (payload.role === 'employer') {
-              setRoute('post-job');
-            } else {
-              setRoute('profile');
-            }
+            setLoginSuccessNotice(`Account ready! Welcome to iJobConnect, ${payload.name}.`);
+            setRoute('dashboard');
           }}
         />
       );
@@ -418,7 +430,44 @@ export default function App() {
             onSave={async (payload) => {
               await saveUserAccount(sessionUser.uid, payload, !account);
               await loadWorkspaceData(sessionUser);
-              setRoute(payload.role === 'employer' ? 'post-job' : 'jobs');
+              setRoute('dashboard');
+            }}
+          />
+        );
+
+      case 'dashboard':
+        if (!sessionUser || !account) return null;
+        return (
+          <DashboardScreen
+            t={t}
+            lang={lang}
+            account={account}
+            workerProfile={workerProfile}
+            matchingSettings={matchingSettings}
+            openJobs={openJobs}
+            myJobs={myJobs}
+            myOffers={myOffers}
+            employerMatches={employerMatches}
+            notifications={notifications}
+            isAdmin={isAdmin}
+            loginSuccessNotice={loginSuccessNotice}
+            onDismissLoginNotice={() => setLoginSuccessNotice('')}
+            onNavigate={setRoute}
+            onRespondOffer={async (match, decision) => {
+              await respondToOffer(match, decision);
+              await loadWorkspaceData(sessionUser);
+            }}
+            onStartJob={async (match) => {
+              await startJobOnSite(match);
+              await loadWorkspaceData(sessionUser);
+            }}
+            onConfirmWorker={async (match, job) => {
+              await confirmWorkerForJob(match, job);
+              await loadWorkspaceData(sessionUser);
+            }}
+            onMarkNotificationRead={async (notifId) => {
+              await markNotificationRead(notifId);
+              setNotifications(await fetchUserNotifications(sessionUser.uid));
             }}
           />
         );
@@ -679,6 +728,15 @@ export default function App() {
 
                 {sessionUser && emailVerified && account ? (
                   <>
+                    <button
+                      type="button"
+                      onClick={() => setRoute('dashboard')}
+                      className={`whitespace-nowrap shrink-0 hover:text-slate-900 hover:underline cursor-pointer ${
+                        route === 'dashboard' ? 'text-[#047857] underline' : ''
+                      }`}
+                    >
+                      {t('navDashboard')}
+                    </button>
                     {account.role === 'employer' ? (
                       <>
                         <button
@@ -865,6 +923,22 @@ export default function App() {
                           aria-label="User options"
                           className="absolute right-0 mt-1.5 w-44 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 z-50"
                         >
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => {
+                              setUserMenuOpen(false);
+                              setRoute('dashboard');
+                            }}
+                            className={`w-full min-h-[44px] px-3.5 py-2 text-left text-sm font-bold flex items-center gap-2.5 cursor-pointer transition-colors ${
+                              route === 'dashboard'
+                                ? 'bg-emerald-50 text-[#064E3B]'
+                                : 'text-slate-800 hover:bg-emerald-50 hover:text-[#064E3B]'
+                            }`}
+                          >
+                            <LayoutDashboard className="w-4 h-4 shrink-0" aria-hidden="true" />
+                            <span>{t('navDashboard')}</span>
+                          </button>
                           <button
                             type="button"
                             role="menuitem"
@@ -1068,7 +1142,7 @@ export default function App() {
             >
               {(account.role === 'employer'
                 ? [
-                    { tabRoute: 'home' as AppRoute, label: t('navHome'), Icon: Home },
+                    { tabRoute: 'dashboard' as AppRoute, label: t('navDashboard'), Icon: LayoutDashboard },
                     { tabRoute: 'post-job' as AppRoute, label: t('navPostJob'), Icon: PlusCircle },
                     { tabRoute: 'my-jobs' as AppRoute, label: t('navMyJobs'), Icon: ClipboardList },
                     isAdmin
@@ -1077,13 +1151,13 @@ export default function App() {
                   ]
                 : account.role === 'admin'
                   ? [
-                      { tabRoute: 'home' as AppRoute, label: t('navHome'), Icon: Home },
+                      { tabRoute: 'dashboard' as AppRoute, label: t('navDashboard'), Icon: LayoutDashboard },
                       { tabRoute: 'admin' as AppRoute, label: t('navAdmin'), Icon: Sliders },
                       { tabRoute: 'post-job' as AppRoute, label: t('navPostJob'), Icon: PlusCircle },
                       { tabRoute: 'jobs' as AppRoute, label: t('navJobs'), Icon: Briefcase },
                     ]
                   : [
-                      { tabRoute: 'home' as AppRoute, label: t('navHome'), Icon: Home },
+                      { tabRoute: 'dashboard' as AppRoute, label: t('navDashboard'), Icon: LayoutDashboard },
                       { tabRoute: 'jobs' as AppRoute, label: t('navJobs'), Icon: Briefcase },
                       { tabRoute: 'offers' as AppRoute, label: t('navOffers'), Icon: CheckSquare },
                       { tabRoute: 'help' as AppRoute, label: t('navHelp'), Icon: HelpCircle },

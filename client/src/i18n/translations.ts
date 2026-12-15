@@ -4,6 +4,7 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
   en: {
     brand: 'iJobConnect',
     navHome: 'Home',
+    navDashboard: 'Dashboard',
     navJobs: 'Jobs',
     navOffers: 'Offers',
     navProfile: 'Profile',
@@ -156,6 +157,7 @@ export const TRANSLATIONS: Record<Language, Record<string, string>> = {
   pcm: {
     brand: 'iJobConnect',
     navHome: 'Home',
+    navDashboard: 'Dashboard',
     navJobs: 'Work',
     navOffers: 'Offers',
     navProfile: 'Profile',

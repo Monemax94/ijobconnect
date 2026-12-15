@@ -12,6 +12,7 @@ export type DayCode = 'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri' | 'Sat' | 'Sun';
 
 export type AppRoute =
   | 'home'
+  | 'dashboard'
   | 'about'
   | 'support'
   | 'faq'
