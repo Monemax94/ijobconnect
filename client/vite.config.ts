@@ -9,7 +9,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 export default defineConfig(() => {
-  const apiTarget = process.env.VITE_API_TARGET?.trim() || 'http://127.0.0.1:5000';
+  const apiTarget = process.env.VITE_API_TARGET?.trim() || 'http://127.0.0.1:8080';
 
   return {
     root: __dirname,
