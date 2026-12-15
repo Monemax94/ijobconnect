@@ -1,0 +1,136 @@
+import dotenv from 'dotenv';
+import express, { type NextFunction, type Request, type Response } from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { isCloudinaryConfigured, syncStaticAssetsToCloudinary } from './cloudinary.ts';
+import { connectMongo } from './db.ts';
+import { createApiRouter } from './routes.ts';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const ROOT_DIR = path.resolve(__dirname, '..');
+
+// Load server/.env first, then fallback to root .env
+dotenv.config({ path: path.resolve(__dirname, '.env') });
+dotenv.config({ path: path.resolve(ROOT_DIR, '.env') });
+
+function buildAllowedCorsOrigins(): Set<string> {
+  const allowed = new Set<string>([
+    'http://localhost:3000',
+    'http://127.0.0.1:3000',
+    'http://localhost:5173',
+    'http://127.0.0.1:5173',
+  ]);
+  for (const raw of [process.env.CLIENT_URL, process.env.APP_URL]) {
+    const val = raw?.trim();
+    if (!val || val === 'MY_APP_URL') continue;
+    try {
+      const parsed = new URL(val);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        allowed.add(parsed.origin);
+      }
+    } catch {
+      // Ignore invalid origin URLs
+    }
+  }
+  return allowed;
+}
+
+async function startServer() {
+  const app = express();
+  const isUnified = process.env.UNIFIED_FULLSTACK === 'true';
+  const port = Number(process.env.PORT) || (isUnified ? 3000 : 5000);
+  const isProduction = process.env.NODE_ENV === 'production';
+  const allowedOrigins = buildAllowedCorsOrigins();
+
+  app.set('trust proxy', 1);
+  app.use(express.json({ limit: '2mb' }));
+
+  // Origin-restricted CORS for standalone frontend <-> backend calls
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    const origin = req.headers.origin;
+    if (origin && allowedOrigins.has(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+    }
+    if (req.method === 'OPTIONS') {
+      res.sendStatus(204);
+      return;
+    }
+    next();
+  });
+
+  // Connect to MongoDB (gracefully logs a warning if local mongod is offline)
+  await connectMongo();
+
+  if (isCloudinaryConfigured()) {
+    void syncStaticAssetsToCloudinary(false)
+      .then((res) => {
+        console.log(
+          `[Cloudinary] Static assets ready (${Object.keys(res.urls).length} active, ${res.uploaded} newly uploaded)`,
+        );
+      })
+      .catch((err) => {
+        console.warn('[Cloudinary] Static asset sync warning:', err instanceof Error ? err.message : err);
+      });
+  }
+
+  // Mount API routes
+  app.use('/api', createApiRouter());
+
+  // Unknown API endpoints return JSON 404
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  // Global error handler for Express routes
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    console.error('[Server Error]', err);
+    const message = err instanceof Error ? err.message : 'Internal server error.';
+    res.status(500).json({ error: message });
+  });
+
+  if (isUnified && !isProduction) {
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      configFile: path.resolve(ROOT_DIR, 'vite.config.ts'),
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else if (isProduction) {
+    const clientDistDir = path.resolve(ROOT_DIR, 'client/dist');
+    const rootDistDir = path.resolve(ROOT_DIR, 'dist');
+    const distDir = fs.existsSync(clientDistDir) ? clientDistDir : rootDistDir;
+    if (fs.existsSync(distDir)) {
+      app.use(express.static(distDir));
+      app.get('*', (_req, res) => {
+        res.sendFile(path.join(distDir, 'index.html'));
+      });
+    } else {
+      console.warn('[Server] Built client dist/ directory not found. Run "npm run build" inside client/ first.');
+    }
+  } else {
+    app.get('/', (_req, res) => {
+      res.json({
+        service: 'iJobConnect Backend API',
+        ok: true,
+        message: 'Backend is running. Start the frontend server inside client/ (http://localhost:3000).',
+      });
+    });
+  }
+
+  app.listen(port, '0.0.0.0', () => {
+    console.log(
+      `iJobConnect ${isUnified ? 'full-stack' : 'backend'} server running on http://localhost:${port}`,
+    );
+  });
+}
+
+startServer().catch((err) => {
+  console.error('Failed to start server:', err);
+  process.exit(1);
+});

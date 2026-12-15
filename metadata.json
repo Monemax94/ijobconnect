@@ -1,0 +1,6 @@
+{
+  "name": "iJobConnect",
+  "description": "Mobile-first daily-wage job matching platform connecting skilled and semi-skilled workers to nearby employers across Nigeria.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

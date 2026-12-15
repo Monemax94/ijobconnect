@@ -1,0 +1,417 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'mondayodoh94@gmail.com'
+      );
+    }
+
+    // --- Validation Helpers ---
+    function isValidUserAccount(data) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'role', 'area', 'verificationStatus', 'consentAccepted', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'name', 'email', 'phone', 'role', 'businessType', 'area', 'address', 'verificationStatus', 'verificationDocType', 'verificationDocNote', 'rejectionReason', 'consentAccepted', 'consentVersion', 'assistedByResearcher', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && (!('phone' in data) || (data.phone is string && data.phone.size() <= 24))
+        && data.role in ['job-seeker', 'employer', 'admin']
+        && (!('businessType' in data) || (data.businessType is string && data.businessType.size() <= 60))
+        && data.area is string && data.area.size() >= 2 && data.area.size() <= 100
+        && (!('address' in data) || (data.address is string && data.address.size() <= 200))
+        && data.verificationStatus in ['unverified', 'pending', 'verified', 'rejected']
+        && (!('verificationDocType' in data) || (data.verificationDocType is string && data.verificationDocType.size() <= 60))
+        && (!('verificationDocNote' in data) || (data.verificationDocNote is string && data.verificationDocNote.size() <= 300))
+        && (!('rejectionReason' in data) || (data.rejectionReason is string && data.rejectionReason.size() <= 300))
+        && data.consentAccepted is bool
+        && (!('consentVersion' in data) || (data.consentVersion is string && data.consentVersion.size() <= 20))
+        && (!('assistedByResearcher' in data) || data.assistedByResearcher is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkerProfile(data) {
+      return data.keys().hasAll(['userId', 'displayName', 'skills', 'experienceYears', 'hasOwnTools', 'travelRadiusKm', 'areaName', 'lat', 'lng', 'availabilityDays', 'workStartTime', 'workEndTime', 'verified', 'avgRating', 'ratingCount', 'isActive', 'isSynthetic', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'displayName', 'skills', 'experienceYears', 'hasOwnTools', 'travelRadiusKm', 'areaName', 'lat', 'lng', 'availabilityDays', 'workStartTime', 'workEndTime', 'verified', 'avgRating', 'ratingCount', 'isActive', 'isSynthetic', 'updatedAt'])
+        && isValidId(data.userId)
+        && data.displayName is string && data.displayName.size() >= 2 && data.displayName.size() <= 80
+        && data.skills is list && data.skills.size() >= 1 && data.skills.size() <= 20 && data.skills[0] is string && data.skills[0].size() <= 60
+        && data.experienceYears is number && data.experienceYears >= 0 && data.experienceYears <= 60
+        && data.hasOwnTools is bool
+        && data.travelRadiusKm is number && data.travelRadiusKm >= 1 && data.travelRadiusKm <= 30
+        && data.areaName is string && data.areaName.size() >= 2 && data.areaName.size() <= 100
+        && data.lat is number && data.lat >= -90 && data.lat <= 90
+        && data.lng is number && data.lng >= -180 && data.lng <= 180
+        && data.availabilityDays is list && data.availabilityDays.size() >= 1 && data.availabilityDays.size() <= 7 && data.availabilityDays[0] is string && data.availabilityDays[0].size() <= 12
+        && data.workStartTime is string && data.workStartTime.size() >= 4 && data.workStartTime.size() <= 10
+        && data.workEndTime is string && data.workEndTime.size() >= 4 && data.workEndTime.size() <= 10
+        && data.verified is bool
+        && data.avgRating is number && data.avgRating >= 0 && data.avgRating <= 5
+        && data.ratingCount is number && data.ratingCount >= 0 && data.ratingCount <= 100000
+        && data.isActive is bool
+        && data.isSynthetic is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidJob(data) {
+      return data.keys().hasAll(['employerId', 'employerName', 'title', 'requiredSkills', 'workersNeeded', 'confirmedCount', 'payPerDay', 'dateStr', 'startTime', 'endTime', 'areaName', 'lat', 'lng', 'status', 'isSynthetic', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['employerId', 'employerName', 'businessType', 'title', 'description', 'requiredSkills', 'workersNeeded', 'confirmedCount', 'payPerDay', 'dateStr', 'startTime', 'endTime', 'minExperienceYears', 'toolsRequired', 'areaName', 'addressNote', 'lat', 'lng', 'status', 'flaggedReason', 'isSynthetic', 'createdAt', 'updatedAt'])
+        && isValidId(data.employerId)
+        && data.employerName is string && data.employerName.size() >= 2 && data.employerName.size() <= 80
+        && (!('businessType' in data) || (data.businessType is string && data.businessType.size() <= 60))
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 120
+        && (!('description' in data) || (data.description is string && data.description.size() <= 600))
+        && data.requiredSkills is list && data.requiredSkills.size() >= 1 && data.requiredSkills.size() <= 10 && data.requiredSkills[0] is string && data.requiredSkills[0].size() <= 60
+        && data.workersNeeded is number && data.workersNeeded >= 1 && data.workersNeeded <= 50
+        && data.confirmedCount is number && data.confirmedCount >= 0 && data.confirmedCount <= 50
+        && data.payPerDay is number && data.payPerDay >= 500 && data.payPerDay <= 500000
+        && data.dateStr is string && data.dateStr.size() >= 8 && data.dateStr.size() <= 20
+        && data.startTime is string && data.startTime.size() >= 4 && data.startTime.size() <= 10
+        && data.endTime is string && data.endTime.size() >= 4 && data.endTime.size() <= 10
+        && (!('minExperienceYears' in data) || (data.minExperienceYears is number && data.minExperienceYears >= 0 && data.minExperienceYears <= 30))
+        && (!('toolsRequired' in data) || data.toolsRequired is bool)
+        && data.areaName is string && data.areaName.size() >= 2 && data.areaName.size() <= 100
+        && (!('addressNote' in data) || (data.addressNote is string && data.addressNote.size() <= 200))
+        && data.lat is number && data.lat >= -90 && data.lat <= 90
+        && data.lng is number && data.lng >= -180 && data.lng <= 180
+        && data.status in ['open', 'matched', 'confirmed', 'completed', 'closed', 'expired', 'flagged']
+        && (!('flaggedReason' in data) || (data.flaggedReason is string && data.flaggedReason.size() <= 300))
+        && data.isSynthetic is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMatch(data) {
+      return data.keys().hasAll(['jobId', 'jobTitle', 'employerId', 'employerName', 'workerId', 'workerName', 'payPerDay', 'dateStr', 'startTime', 'endTime', 'areaName', 'distanceKm', 'score', 'sSkill', 'sAvail', 'sDist', 'sReq', 'rank', 'status', 'isSynthetic', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['jobId', 'jobTitle', 'employerId', 'employerName', 'workerId', 'workerName', 'payPerDay', 'dateStr', 'startTime', 'endTime', 'areaName', 'distanceKm', 'score', 'sSkill', 'sAvail', 'sDist', 'sReq', 'rank', 'status', 'workerRating', 'workerReview', 'employerRating', 'employerReview', 'isSynthetic', 'createdAt', 'updatedAt'])
+        && isValidId(data.jobId)
+        && data.jobTitle is string && data.jobTitle.size() >= 2 && data.jobTitle.size() <= 120
+        && isValidId(data.employerId)
+        && data.employerName is string && data.employerName.size() >= 2 && data.employerName.size() <= 80
+        && isValidId(data.workerId)
+        && data.workerName is string && data.workerName.size() >= 2 && data.workerName.size() <= 80
+        && data.payPerDay is number && data.payPerDay >= 500 && data.payPerDay <= 500000
+        && data.dateStr is string && data.dateStr.size() >= 8 && data.dateStr.size() <= 20
+        && data.startTime is string && data.startTime.size() >= 4 && data.startTime.size() <= 10
+        && data.endTime is string && data.endTime.size() >= 4 && data.endTime.size() <= 10
+        && data.areaName is string && data.areaName.size() >= 2 && data.areaName.size() <= 100
+        && data.distanceKm is number && data.distanceKm >= 0 && data.distanceKm <= 100
+        && data.score is number && data.score >= 0 && data.score <= 1
+        && data.sSkill is number && data.sSkill >= 0 && data.sSkill <= 1
+        && data.sAvail is number && data.sAvail >= 0 && data.sAvail <= 1
+        && data.sDist is number && data.sDist >= 0 && data.sDist <= 1
+        && data.sReq is number && data.sReq >= 0 && data.sReq <= 1
+        && data.rank is number && data.rank >= 1 && data.rank <= 50
+        && data.status in ['offered', 'accepted', 'declined', 'expired', 'confirmed', 'completed']
+        && (!('workerRating' in data) || (data.workerRating is number && data.workerRating >= 1 && data.workerRating <= 5))
+        && (!('workerReview' in data) || (data.workerReview is string && data.workerReview.size() <= 300))
+        && (!('employerRating' in data) || (data.employerRating is number && data.employerRating >= 1 && data.employerRating <= 5))
+        && (!('employerReview' in data) || (data.employerReview is string && data.employerReview.size() <= 300))
+        && data.isSynthetic is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['userId', 'senderId', 'title', 'message', 'type', 'read', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'senderId', 'title', 'message', 'type', 'relatedJobId', 'read', 'createdAt', 'updatedAt'])
+        && isValidId(data.userId)
+        && isValidId(data.senderId)
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 120
+        && data.message is string && data.message.size() >= 2 && data.message.size() <= 300
+        && data.type in ['offer', 'accepted', 'confirmed', 'verification', 'system']
+        && (!('relatedJobId' in data) || isValidId(data.relatedJobId))
+        && data.read is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEvaluationEvent(data) {
+      return data.keys().hasAll(['actorUid', 'pseudoUserId', 'eventType', 'isSynthetic', 'createdAt'])
+        && data.keys().hasOnly(['actorUid', 'pseudoUserId', 'eventType', 'jobId', 'matchId', 'detail', 'isSynthetic', 'createdAt'])
+        && isValidId(data.actorUid)
+        && data.pseudoUserId is string && data.pseudoUserId.size() >= 4 && data.pseudoUserId.size() <= 64
+        && data.eventType in ['user_registered', 'profile_saved', 'job_posted', 'offer_sent', 'offer_accepted', 'offer_declined', 'worker_confirmed', 'job_completed', 'job_closed', 'survey_submitted']
+        && (!('jobId' in data) || (data.jobId is string && data.jobId.size() <= 128))
+        && (!('matchId' in data) || (data.matchId is string && data.matchId.size() <= 128))
+        && (!('detail' in data) || (data.detail is string && data.detail.size() <= 200))
+        && data.isSynthetic is bool
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSurveyResponse(data) {
+      return data.keys().hasAll(['actorUid', 'pseudoUserId', 'jobId', 'easyToUse', 'foundWorkFaster', 'trustPlatform', 'createdAt'])
+        && data.keys().hasOnly(['actorUid', 'pseudoUserId', 'jobId', 'easyToUse', 'foundWorkFaster', 'trustPlatform', 'comment', 'createdAt'])
+        && isValidId(data.actorUid)
+        && data.pseudoUserId is string && data.pseudoUserId.size() >= 4 && data.pseudoUserId.size() <= 64
+        && isValidId(data.jobId)
+        && data.easyToUse is number && data.easyToUse >= 1 && data.easyToUse <= 5
+        && data.foundWorkFaster is number && data.foundWorkFaster >= 1 && data.foundWorkFaster <= 5
+        && data.trustPlatform is number && data.trustPlatform >= 1 && data.trustPlatform <= 5
+        && (!('comment' in data) || (data.comment is string && data.comment.size() <= 300))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['adminId', 'adminEmail', 'action', 'targetType', 'targetId', 'createdAt'])
+        && data.keys().hasOnly(['adminId', 'adminEmail', 'action', 'targetType', 'targetId', 'reason', 'createdAt'])
+        && isValidId(data.adminId)
+        && data.adminEmail is string && data.adminEmail.size() >= 3 && data.adminEmail.size() <= 160
+        && data.action is string && data.action.size() >= 2 && data.action.size() <= 80
+        && data.targetType in ['user', 'job', 'settings', 'seed']
+        && isValidId(data.targetId)
+        && (!('reason' in data) || (data.reason is string && data.reason.size() <= 300))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMatchingSettings(data) {
+      return data.keys().hasAll(['alpha', 'beta', 'gamma', 'delta', 'radiusKm', 'topK', 'updatedAt'])
+        && data.keys().hasOnly(['alpha', 'beta', 'gamma', 'delta', 'radiusKm', 'topK', 'updatedAt'])
+        && data.alpha is number && data.alpha >= 0 && data.alpha <= 1
+        && data.beta is number && data.beta >= 0 && data.beta <= 1
+        && data.gamma is number && data.gamma >= 0 && data.gamma <= 1
+        && data.delta is number && data.delta >= 0 && data.delta <= 1
+        && (data.alpha + data.beta + data.gamma + data.delta) >= 0.99
+        && (data.alpha + data.beta + data.gamma + data.delta) <= 1.01
+        && data.radiusKm is number && data.radiusKm >= 1 && data.radiusKm <= 30
+        && data.topK is number && data.topK >= 1 && data.topK <= 25
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // Admins registry (read own doc or admin; only admin can manage)
+    match /admins/{adminUid} {
+      allow get: if isVerifiedUser() && isValidId(adminUid) && (isOwner(adminUid) || isAdmin());
+      allow list: if isAdmin() && resource.data.email is string;
+      allow create, update, delete: if false;
+    }
+
+    // Users (Private PII)
+    match /users/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin() && resource.data.uid is string;
+      allow create: if isVerifiedUser() && isValidId(userId) && isOwner(userId)
+        && isValidUserAccount(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (incoming().role in ['job-seeker', 'employer'] || isAdmin())
+        && incoming().verificationStatus == 'unverified';
+      allow update: if isVerifiedUser() && isValidId(userId) && isValidUserAccount(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(userId)
+            && incoming().role in ['job-seeker', 'employer']
+            && (
+              (incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'role', 'businessType', 'area', 'address', 'updatedAt'])) ||
+              (incoming().verificationStatus == 'pending' && incoming().diff(existing()).affectedKeys().hasOnly(['verificationStatus', 'verificationDocType', 'verificationDocNote', 'updatedAt']))
+            )
+          ) ||
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['verificationStatus', 'rejectionReason', 'role', 'updatedAt']))
+        );
+      allow delete: if isVerifiedUser() && isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // Worker Profiles (Matching-safe, no email/phone PII)
+    match /workerProfiles/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && resource.data.isActive == true;
+      allow create: if isVerifiedUser() && isValidId(userId)
+        && isValidWorkerProfile(incoming())
+        && incoming().updatedAt == request.time
+        && ((isOwner(userId) && incoming().userId == request.auth.uid && incoming().verified == false && incoming().isSynthetic == false) || isAdmin());
+      allow update: if isVerifiedUser() && isValidId(userId)
+        && isValidWorkerProfile(incoming())
+        && incoming().userId == existing().userId
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(userId)
+            && incoming().verified == existing().verified
+            && incoming().isSynthetic == existing().isSynthetic
+            && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'skills', 'experienceYears', 'hasOwnTools', 'travelRadiusKm', 'areaName', 'lat', 'lng', 'availabilityDays', 'workStartTime', 'workEndTime', 'isActive', 'updatedAt'])
+          ) ||
+          (isSignedIn() && incoming().diff(existing()).affectedKeys().hasOnly(['avgRating', 'ratingCount', 'updatedAt'])) ||
+          isAdmin()
+        );
+      allow delete: if isVerifiedUser() && isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // Daily Jobs
+    match /jobs/{jobId} {
+      allow get: if isSignedIn() && isValidId(jobId) && (existing().status in ['open', 'matched', 'confirmed', 'completed'] || existing().employerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.status in ['open', 'matched', 'confirmed', 'completed'] || resource.data.employerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(jobId)
+        && isValidJob(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().confirmedCount == 0
+        && incoming().status == 'open'
+        && ((incoming().employerId == request.auth.uid && incoming().isSynthetic == false) || isAdmin());
+      allow update: if isVerifiedUser() && isValidId(jobId)
+        && isValidJob(incoming())
+        && incoming().employerId == existing().employerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Employer edits while open
+          (existing().employerId == request.auth.uid && existing().status == 'open'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'requiredSkills', 'workersNeeded', 'payPerDay', 'dateStr', 'startTime', 'endTime', 'minExperienceYears', 'toolsRequired', 'areaName', 'addressNote', 'lat', 'lng', 'status', 'updatedAt'])) ||
+          // Employer status progression (open/matched/confirmed -> matched/confirmed/completed/closed)
+          (existing().employerId == request.auth.uid && !(existing().status in ['completed', 'closed', 'expired', 'flagged'])
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'confirmedCount', 'updatedAt'])) ||
+          // Admin moderation
+          isAdmin()
+        );
+      allow delete: if isAdmin() && isValidId(jobId);
+    }
+
+    // Matches & Offers
+    match /matches/{matchId} {
+      allow get: if isSignedIn() && isValidId(matchId) && (existing().workerId == request.auth.uid || existing().employerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.workerId == request.auth.uid || resource.data.employerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(matchId)
+        && isValidMatch(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && incoming().status == 'offered'
+        && ((incoming().employerId == request.auth.uid && incoming().isSynthetic == false) || isAdmin())
+        && exists(/databases/$(database)/documents/jobs/$(incoming().jobId))
+        && get(/databases/$(database)/documents/jobs/$(incoming().jobId)).data.employerId == incoming().employerId;
+      allow update: if isVerifiedUser() && isValidId(matchId)
+        && isValidMatch(incoming())
+        && incoming().jobId == existing().jobId
+        && incoming().employerId == existing().employerId
+        && incoming().workerId == existing().workerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Worker accepts or declines an offered match
+          (existing().workerId == request.auth.uid && existing().status == 'offered'
+            && incoming().status in ['accepted', 'declined']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          // Worker rates employer after completion
+          (existing().workerId == request.auth.uid && existing().status == 'completed'
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly(['employerRating', 'employerReview', 'updatedAt'])) ||
+          // Employer confirms accepted worker or marks completed or expires offer
+          (existing().employerId == request.auth.uid && existing().status in ['offered', 'accepted', 'confirmed']
+            && (
+              (existing().status == 'accepted' && incoming().status == 'confirmed') ||
+              (existing().status == 'confirmed' && incoming().status == 'completed') ||
+              (existing().status == 'offered' && incoming().status == 'expired')
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])) ||
+          // Employer rates worker after completion
+          (existing().employerId == request.auth.uid && existing().status == 'completed'
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly(['workerRating', 'workerReview', 'updatedAt'])) ||
+          isAdmin()
+        );
+      allow delete: if isAdmin() && isValidId(matchId);
+    }
+
+    // Notifications
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().senderId == request.auth.uid
+        && incoming().read == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().userId == existing().userId
+        && incoming().senderId == existing().senderId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && ((existing().userId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['read', 'updatedAt'])) || isAdmin());
+      allow delete: if isVerifiedUser() && isValidId(notificationId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // Evaluation Events (append-only for signed-in users; admin reads)
+    match /evaluationEvents/{eventId} {
+      allow get: if isAdmin() && isValidId(eventId);
+      allow list: if isAdmin() && resource.data.eventType is string;
+      allow create: if isVerifiedUser() && isValidId(eventId)
+        && isValidEvaluationEvent(incoming())
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && (incoming().isSynthetic == false || isAdmin());
+      allow update, delete: if false;
+    }
+
+    // Survey Responses
+    match /surveyResponses/{surveyId} {
+      allow get: if isAdmin() && isValidId(surveyId);
+      allow list: if isAdmin() && resource.data.jobId is string;
+      allow create: if isVerifiedUser() && isValidId(surveyId)
+        && isValidSurveyResponse(incoming())
+        && incoming().actorUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Admin Audit Logs
+    match /auditLogs/{logId} {
+      allow get: if isAdmin() && isValidId(logId);
+      allow list: if isAdmin() && resource.data.action is string;
+      allow create: if isAdmin() && isValidId(logId)
+        && isValidAuditLog(incoming())
+        && incoming().adminId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Matching Engine Settings
+    match /settings/{settingId} {
+      allow get: if isSignedIn() && isValidId(settingId);
+      allow list: if isSignedIn() && resource.data.radiusKm is number;
+      allow create, update: if isAdmin() && isValidId(settingId)
+        && isValidMatchingSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // Connection test doc (read-only check)
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+    }
+  }
+}

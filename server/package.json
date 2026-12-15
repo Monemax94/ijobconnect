@@ -1,0 +1,26 @@
+{
+  "name": "ijobconnect-server",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx index.ts",
+    "start": "node index.ts",
+    "cloudinary:sync": "tsx syncAssets.ts",
+    "lint": "tsc --noEmit"
+  },
+  "dependencies": {
+    "cloudinary": "^2.9.0",
+    "dotenv": "^17.2.3",
+    "express": "^4.21.2",
+    "mongoose": "^9.13.4",
+    "nodemailer": "^10.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21",
+    "@types/node": "^22.14.0",
+    "@types/nodemailer": "^8.0.2",
+    "tsx": "^4.21.0",
+    "typescript": "^7.0.2"
+  }
+}
