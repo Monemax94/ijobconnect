@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { createTranslator } from './i18n/translations';
 import {
+  ApiError,
   cancelEmployerJob,
   checkServerHealth,
   closeEmployerJob,
@@ -224,6 +225,14 @@ export default function App() {
           setRoute('dashboard');
         }
       } catch (err) {
+        if (err instanceof ApiError && err.code === 'auth/account-suspended') {
+          setAuthToken(null);
+          setSessionUser(null);
+          setEmailVerified(false);
+          setAccount(null);
+          setWorkerProfile(null);
+          setRoute('sign-in');
+        }
         setAuthError(err instanceof Error ? err.message : 'Unable to load workspace data.');
       } finally {
         setLoadingData(false);

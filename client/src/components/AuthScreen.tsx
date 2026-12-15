@@ -66,6 +66,11 @@ function mapAuthError(err: unknown, lang: Language): string {
       ? 'Password must reach at least 6 characters.'
       : 'Password must be at least 6 characters long.';
   }
+  if (code === 'auth/account-suspended') {
+    return msg || (lang === 'pcm'
+      ? 'Dem don suspend your account because of terms of service matter. Contact support.'
+      : 'Your account has been suspended for breaching the iJobConnect terms of service.');
+  }
   if (code === 'auth/network-request-failed') {
     return lang === 'pcm'
       ? 'Network problem. Check your server connection and try again.'

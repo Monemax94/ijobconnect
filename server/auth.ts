@@ -135,6 +135,9 @@ export interface AuthedUserRecord {
   consentAccepted: boolean;
   consentVersion?: string;
   assistedByResearcher?: boolean;
+  suspended?: boolean;
+  suspendedReason?: string;
+  suspendedAt?: unknown;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -184,6 +187,17 @@ export async function requireAuth(
       return;
     }
 
+    if (userDoc.suspended) {
+      const reason = userDoc.suspendedReason ? String(userDoc.suspendedReason).trim() : '';
+      res.status(403).json({
+        error: reason
+          ? `Your account has been suspended: ${reason}`
+          : 'Your account has been suspended for violating iJobConnect terms of service.',
+        code: 'auth/account-suspended',
+      });
+      return;
+    }
+
     req.authUser = {
       uid: String(userDoc.uid),
       name: String(userDoc.name),
@@ -205,6 +219,9 @@ export async function requireAuth(
       consentAccepted: Boolean(userDoc.consentAccepted),
       consentVersion: userDoc.consentVersion ? String(userDoc.consentVersion) : 'NDPA-2023-v1',
       assistedByResearcher: Boolean(userDoc.assistedByResearcher),
+      suspended: Boolean(userDoc.suspended),
+      suspendedReason: userDoc.suspendedReason ? String(userDoc.suspendedReason) : '',
+      suspendedAt: userDoc.suspendedAt,
       createdAt: userDoc.createdAt,
       updatedAt: userDoc.updatedAt,
     };

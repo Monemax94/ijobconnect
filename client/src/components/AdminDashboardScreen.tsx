@@ -8,6 +8,9 @@ import {
   XCircle,
   RotateCcw,
   CloudUpload,
+  UserX,
+  UserCheck,
+  Search,
 } from 'lucide-react';
 import type {
   AuditLogRecord,
@@ -20,6 +23,7 @@ import type {
 } from '../types/ijobconnect';
 import {
   adminModerateJob,
+  adminSuspendUser,
   adminVerifyUser,
   buildEvaluationCsv,
   fetchAdminDashboardData,
@@ -29,6 +33,7 @@ import {
   syncCloudinaryStaticAssets,
 } from '../services/apiService';
 import { DEFAULT_MATCHING_SETTINGS } from '../services/matchingEngine';
+import { VerifiedBadge } from './VerifiedBadge';
 import { Alert, Button, Card, EmptyState, Field, Spinner, TextInput } from './ui/Primitives';
 import { useToast } from './ui/Toast';
 
@@ -39,7 +44,7 @@ interface AdminDashboardScreenProps {
 
 export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ t, adminEmail }) => {
   const { pushToast } = useToast();
-  const [tab, setTab] = useState<'overview' | 'verification' | 'jobs' | 'reports'>('overview');
+  const [tab, setTab] = useState<'overview' | 'users' | 'verification' | 'jobs' | 'reports'>('overview');
   const [loading, setLoading] = useState(true);
   const [users, setUsers] = useState<UserAccount[]>([]);
   const [jobs, setJobs] = useState<JobPosting[]>([]);
@@ -52,6 +57,9 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ t, a
     DEFAULT_MATCHING_SETTINGS,
   );
   const [rejectReasons, setRejectReasons] = useState<Record<string, string>>({});
+  const [suspendReasons, setSuspendReasons] = useState<Record<string, string>>({});
+  const [userSearch, setUserSearch] = useState('');
+  const [userFilter, setUserFilter] = useState<'all' | 'active' | 'suspended'>('all');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState('');
 
@@ -86,6 +94,19 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ t, a
   }, []);
 
   const pendingUsers = users.filter((u) => u.verificationStatus === 'pending');
+  const suspendedUsers = users.filter((u) => Boolean(u.suspended));
+  const filteredUsers = users.filter((u) => {
+    if (userFilter === 'active' && u.suspended) return false;
+    if (userFilter === 'suspended' && !u.suspended) return false;
+    const q = userSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      u.name.toLowerCase().includes(q) ||
+      u.email.toLowerCase().includes(q) ||
+      u.area.toLowerCase().includes(q) ||
+      u.role.toLowerCase().includes(q)
+    );
+  });
   const flaggedJobs = jobs.filter((j) => j.status === 'flagged');
   const realMatches = matches.filter((m) => !m.isSynthetic);
   const acceptedCount = realMatches.filter((m) =>
@@ -116,6 +137,31 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ t, a
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update verification.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleSuspendToggle = async (u: UserAccount, nextSuspended: boolean) => {
+    const reason = (suspendReasons[u.uid] || '').trim();
+    if (nextSuspended && !reason) {
+      setError(`Enter a misconduct or terms-of-service breach reason before suspending ${u.name}.`);
+      return;
+    }
+    setBusyId(u.uid);
+    setError('');
+    try {
+      await adminSuspendUser(u, nextSuspended, reason || 'Reinstated by administrator');
+      pushToast(
+        nextSuspended ? `${u.name} has been suspended` : `${u.name} has been reinstated`,
+        nextSuspended ? 'info' : 'success',
+      );
+      if (nextSuspended) {
+        setSuspendReasons((prev) => ({ ...prev, [u.uid]: '' }));
+      }
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to update account standing.');
     } finally {
       setBusyId(null);
     }
@@ -236,6 +282,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ t, a
         {(
           [
             ['overview', t('tabOverview')],
+            ['users', `${t('tabUsers')} (${users.length})`],
             ['verification', `${t('tabVerification')} (${pendingUsers.length})`],
             ['jobs', `${t('tabJobs')} (${jobs.length})`],
             ['reports', t('tabReports')],
@@ -254,11 +301,16 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ t, a
         ))}
       </div>
 
-      {/* 4 Summary KPI tiles (Figure 12) */}
+      {/* 4 Summary KPI tiles */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 tabular-nums">
         <Card>
           <p className="text-xs font-bold text-slate-500">Registered users</p>
           <p className="text-3xl font-bold text-slate-900 mt-1">{users.length}</p>
+          {suspendedUsers.length > 0 && (
+            <p className="text-xs font-medium text-red-700 mt-1">
+              {suspendedUsers.length} suspended
+            </p>
+          )}
         </Card>
         <Card>
           <p className="text-xs font-bold text-slate-500">Jobs posted</p>
@@ -405,6 +457,158 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ t, a
             </form>
           </Card>
         </div>
+      )}
+
+      {tab === 'users' && (
+        <Card className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-xl text-slate-900">User accounts &amp; moderation</h2>
+              <p className="text-xs text-slate-600 mt-0.5">
+                Suspend or reinstate accounts for misconduct or breach of terms of service.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative">
+                <Search
+                  className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <TextInput
+                  aria-label="Search users"
+                  placeholder="Search name, email, or city"
+                  value={userSearch}
+                  onChange={(e) => setUserSearch(e.target.value)}
+                  className="pl-9 w-56 min-h-[38px] text-xs py-1.5"
+                />
+              </div>
+              <div className="flex gap-1 p-1 bg-slate-100 rounded-lg border border-slate-200">
+                {(
+                  [
+                    ['all', `All (${users.length})`],
+                    ['active', `Active (${users.length - suspendedUsers.length})`],
+                    ['suspended', `Suspended (${suspendedUsers.length})`],
+                  ] as const
+                ).map(([filterKey, filterLabel]) => (
+                  <button
+                    key={filterKey}
+                    type="button"
+                    onClick={() => setUserFilter(filterKey)}
+                    className={`px-3 py-1 rounded-md text-xs font-bold whitespace-nowrap cursor-pointer transition-colors ${
+                      userFilter === filterKey
+                        ? 'bg-white text-slate-900 shadow-2xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    {filterLabel}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {filteredUsers.length === 0 ? (
+            <EmptyState
+              title="No matching users"
+              description="Try clearing the search query or switching the standing filter."
+            />
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 text-slate-600 text-xs uppercase">
+                    <th className="py-2.5 pr-4">User</th>
+                    <th className="py-2.5 pr-4">Role &amp; ID</th>
+                    <th className="py-2.5 pr-4">Standing</th>
+                    <th className="py-2.5">Moderation action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredUsers.map((u) => {
+                    const isSelfAdmin =
+                      u.email.toLowerCase() === adminEmail.toLowerCase();
+                    return (
+                      <tr key={u.uid} className="hover:bg-slate-50/70 align-top">
+                        <td className="py-3 pr-4">
+                          <p className="font-bold text-slate-900">{u.name}</p>
+                          <p className="text-xs text-slate-600">{u.email}</p>
+                          <p className="text-xs text-slate-500">{u.area || 'Area not set'}</p>
+                        </td>
+                        <td className="py-3 pr-4">
+                          <div className="capitalize font-medium text-slate-800">{u.role}</div>
+                          <div className="mt-1">
+                            {u.verificationStatus === 'verified' ? (
+                              <VerifiedBadge variant="inline" label="ID Verified" />
+                            ) : (
+                              <span className="text-xs text-slate-500 capitalize">
+                                ID: {u.verificationStatus}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-3 pr-4">
+                          {u.suspended ? (
+                            <div className="space-y-0.5">
+                              <span className="text-xs font-bold text-red-700">Suspended</span>
+                              {u.suspendedReason && (
+                                <p className="text-xs text-slate-600 max-w-xs">
+                                  Reason: {u.suspendedReason}
+                                </p>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-xs font-bold text-[#047857]">Active</span>
+                          )}
+                        </td>
+                        <td className="py-3">
+                          {isSelfAdmin ? (
+                            <span className="text-xs font-medium text-slate-500">
+                              Current admin account
+                            </span>
+                          ) : u.suspended ? (
+                            <Button
+                              variant="leaf"
+                              size="sm"
+                              loading={busyId === u.uid}
+                              onClick={() => handleSuspendToggle(u, false)}
+                            >
+                              <UserCheck className="w-4 h-4" aria-hidden="true" />
+                              <span>Reinstate user</span>
+                            </Button>
+                          ) : (
+                            <div className="flex flex-wrap items-center gap-2">
+                              <TextInput
+                                aria-label={`Suspension reason for ${u.name}`}
+                                placeholder="Misconduct / TOS breach reason"
+                                value={suspendReasons[u.uid] || ''}
+                                onChange={(e) =>
+                                  setSuspendReasons((prev) => ({
+                                    ...prev,
+                                    [u.uid]: e.target.value,
+                                  }))
+                                }
+                                className="w-52 min-h-[38px] text-xs py-1"
+                              />
+                              <Button
+                                variant="danger"
+                                size="sm"
+                                loading={busyId === u.uid}
+                                onClick={() => handleSuspendToggle(u, true)}
+                              >
+                                <UserX className="w-4 h-4" aria-hidden="true" />
+                                <span>Suspend user</span>
+                              </Button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
       )}
 
       {tab === 'verification' && (

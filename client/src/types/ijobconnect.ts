@@ -47,6 +47,9 @@ export interface UserAccount {
   consentAccepted: boolean;
   consentVersion?: string;
   assistedByResearcher?: boolean;
+  suspended?: boolean;
+  suspendedReason?: string;
+  suspendedAt?: unknown;
   createdAt?: unknown;
   updatedAt?: unknown;
 }

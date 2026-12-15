@@ -42,6 +42,10 @@ const userSchema = new Schema(
     consentAccepted: { type: Boolean, default: false },
     consentVersion: { type: String, default: 'NDPA-2023-v1' },
     assistedByResearcher: { type: Boolean, default: false },
+    suspended: { type: Boolean, default: false, index: true },
+    suspendedReason: { type: String, default: '' },
+    suspendedAt: { type: Date },
+    suspendedBy: { type: String, default: '' },
   },
   {
     timestamps: true,

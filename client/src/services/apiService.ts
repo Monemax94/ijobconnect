@@ -460,6 +460,21 @@ export async function adminVerifyUser(
   });
 }
 
+export async function adminSuspendUser(
+  targetUser: UserAccount,
+  suspended: boolean,
+  reason?: string,
+): Promise<UserAccount | null> {
+  const res = await apiFetch<{ ok: boolean; account?: UserAccount | null }>(
+    `/api/admin/users/${encodeURIComponent(targetUser.uid)}/suspend`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ suspended, reason }),
+    },
+  );
+  return res.account ?? null;
+}
+
 export async function adminModerateJob(
   jobId: string,
   action: 'flag' | 'restore' | 'delete',

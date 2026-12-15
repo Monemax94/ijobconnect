@@ -136,6 +136,9 @@ function toUserAccountDto(user: Record<string, unknown>) {
     consentAccepted: Boolean(user.consentAccepted),
     consentVersion: user.consentVersion ? String(user.consentVersion) : 'NDPA-2023-v1',
     assistedByResearcher: Boolean(user.assistedByResearcher),
+    suspended: Boolean(user.suspended),
+    suspendedReason: user.suspendedReason ? String(user.suspendedReason) : '',
+    suspendedAt: user.suspendedAt ?? null,
     createdAt: user.createdAt,
     updatedAt: user.updatedAt,
   };
@@ -321,6 +324,17 @@ export function createApiRouter() {
         res.status(401).json({
           error: 'Incorrect email or password.',
           code: 'auth/invalid-credential',
+        });
+        return;
+      }
+
+      if (user.suspended) {
+        const reason = typeof user.suspendedReason === 'string' ? user.suspendedReason.trim() : '';
+        res.status(403).json({
+          error: reason
+            ? `Your account has been suspended: ${reason}`
+            : 'Your account has been suspended for violating iJobConnect terms of service.',
+          code: 'auth/account-suspended',
         });
         return;
       }
@@ -1665,6 +1679,80 @@ export function createApiRouter() {
       });
 
       res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/admin/users/:uid/suspend', requireDb, requireAuth, requireVerified, requireAdmin, async (req: AuthedRequest, res: Response, next) => {
+    try {
+      const authUser = req.authUser!;
+      const targetUid = asString(req.params.uid);
+      const suspended = Boolean(req.body?.suspended);
+      const reason = asString(req.body?.reason).slice(0, 280);
+
+      if (!targetUid) {
+        res.status(400).json({ error: 'Valid user ID is required.' });
+        return;
+      }
+
+      if (suspended && !reason) {
+        res.status(400).json({ error: 'Please provide a reason for suspending this user.' });
+        return;
+      }
+
+      const targetUser = await UserModel.findOne({ uid: targetUid });
+      if (!targetUser) {
+        res.status(404).json({ error: 'User not found.' });
+        return;
+      }
+
+      if (
+        suspended &&
+        (targetUser.uid === authUser.uid ||
+          String(targetUser.email || '').toLowerCase() === authUser.email.toLowerCase())
+      ) {
+        res.status(400).json({ error: 'You cannot suspend your own administrator account.' });
+        return;
+      }
+
+      targetUser.suspended = suspended;
+      targetUser.suspendedReason = suspended ? reason : '';
+      targetUser.suspendedAt = suspended ? new Date() : undefined;
+      targetUser.suspendedBy = suspended ? authUser.email : '';
+      await targetUser.save();
+
+      await WorkerProfileModel.updateOne(
+        { userId: targetUid },
+        { $set: { isActive: !suspended } },
+      );
+
+      await AuditLogModel.create({
+        id: makeDocId('aud'),
+        adminId: authUser.uid,
+        adminEmail: authUser.email,
+        action: suspended ? 'suspend_user' : 'reinstate_user',
+        targetType: 'user',
+        targetId: targetUid,
+        ...(reason ? { reason } : {}),
+      });
+
+      await NotificationModel.create({
+        id: makeDocId('ntf'),
+        userId: targetUid,
+        senderId: authUser.uid,
+        title: suspended ? 'Account suspended' : 'Account reinstated',
+        message: suspended
+          ? `Your account was suspended: ${reason}`
+          : 'Your iJobConnect account access has been restored.',
+        type: 'system',
+        read: false,
+      });
+
+      res.json({
+        ok: true,
+        account: toUserAccountDto(targetUser.toJSON() as Record<string, unknown>),
+      });
     } catch (err) {
       next(err);
     }
