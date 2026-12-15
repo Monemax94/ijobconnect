@@ -23,6 +23,7 @@ export async function connectMongo(): Promise<boolean> {
 
   const uri = getMongoUri();
   mongoose.set('strictQuery', true);
+  mongoose.set('bufferCommands', false);
 
   mongoose.connection.on('connected', () => {
     lastDbError = '';
@@ -34,7 +35,7 @@ export async function connectMongo(): Promise<boolean> {
 
   try {
     await mongoose.connect(uri, {
-      serverSelectionTimeoutMS: 2500,
+      serverSelectionTimeoutMS: 1500,
     });
     lastDbError = '';
     console.log(`[MongoDB] Connected (${mongoose.connection.name})`);

@@ -1,6 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Hammer } from 'lucide-react';
-import heroImg from '../assets/images/hero_abakaliki_trades_1797233976240.jpg';
+import heroImg from '../assets/images/nigeria_hero_site_1797324812797.jpg';
+import workerPhoneImg from '../assets/images/nigeria_worker_phone_1797324812672.jpg';
+import employerBriefingImg from '../assets/images/nigeria_employer_briefing_1797324816253.jpg';
+import tradesTeamworkImg from '../assets/images/nigeria_trades_teamwork_1797324816815.jpg';
+import verifiedArtisanImg from '../assets/images/nigeria_verified_artisan_1797324815143.jpg';
+import cleanerLogisticsImg from '../assets/images/nigeria_cleaner_logistics_1797324815971.jpg';
 import bricklayerImg from '../assets/images/trade_bricklayer_1797233978653.jpg';
 import painterTilerImg from '../assets/images/trade_painter_tiler_1797233976323.jpg';
 import electricianPlumberImg from '../assets/images/trade_electrician_plumber_1797233978717.jpg';
@@ -13,15 +18,23 @@ export type StaticAssetKey =
   | 'painterTiler'
   | 'electricianPlumber'
   | 'carpenter'
-  | 'cleanerLoader';
+  | 'cleanerLoader'
+  | 'workerPhone'
+  | 'employerBriefing'
+  | 'tradesTeamwork'
+  | 'verifiedArtisan';
 
 export const TRADE_IMAGES: Record<StaticAssetKey, string> = {
   hero: heroImg,
   bricklayer: bricklayerImg,
-  painterTiler: painterTilerImg,
-  electricianPlumber: electricianPlumberImg,
-  carpenter: carpenterImg,
-  cleanerLoader: cleanerLoaderImg,
+  painterTiler: tradesTeamworkImg || painterTilerImg,
+  electricianPlumber: verifiedArtisanImg || electricianPlumberImg,
+  carpenter: workerPhoneImg || carpenterImg,
+  cleanerLoader: cleanerLogisticsImg || cleanerLoaderImg,
+  workerPhone: workerPhoneImg,
+  employerBriefing: employerBriefingImg,
+  tradesTeamwork: tradesTeamworkImg,
+  verifiedArtisan: verifiedArtisanImg,
 };
 
 const LOCAL_SRC_TO_KEY = new Map<string, StaticAssetKey>(
@@ -56,23 +69,23 @@ function loadCloudinaryStaticAssets(): Promise<Partial<Record<StaticAssetKey, st
 export function getTradeImageForSkills(skillIds: string[]): { src: string; alt: string } {
   const first = skillIds[0] ?? '';
   if (['bricklaying', 'block_work', 'concrete_mixing'].includes(first)) {
-    return { src: TRADE_IMAGES.bricklayer, alt: 'Bricklayer laying concrete blocks' };
+    return { src: TRADE_IMAGES.bricklayer, alt: 'Nigerian bricklayer laying sandcrete blocks on site' };
   }
   if (['painting', 'screeding', 'tiling'].includes(first)) {
-    return { src: TRADE_IMAGES.painterTiler, alt: 'Painter and tiler finishing an interior wall' };
+    return { src: TRADE_IMAGES.painterTiler, alt: 'Nigerian painter and tiler finishing a sunlit interior' };
   }
   if (['plumbing', 'electrical'].includes(first)) {
     return {
       src: TRADE_IMAGES.electricianPlumber,
-      alt: 'Electrician and plumber installing wiring and pipework',
+      alt: 'Verified Nigerian electrical and plumbing technician inspecting a panel',
     };
   }
   if (['carpentry', 'roofing_formwork'].includes(first)) {
-    return { src: TRADE_IMAGES.carpenter, alt: 'Carpenter fitting hardwood timber frames' };
+    return { src: TRADE_IMAGES.carpenter, alt: 'Nigerian carpenter checking shift updates at timber workshop' };
   }
   return {
     src: TRADE_IMAGES.cleanerLoader,
-    alt: 'Site cleaning and cement logistics preparation',
+    alt: 'Nigerian site support workers organizing cement and cleaning veranda',
   };
 }
 

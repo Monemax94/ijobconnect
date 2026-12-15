@@ -1001,10 +1001,8 @@ export default function App() {
 
           {dbOfflineWarning && (
             <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-3 w-full">
-              <Alert tone="warning" title="Local MongoDB not connected">
-                Start MongoDB locally (or set <span className="font-bold">MONGODB_URI</span> in{' '}
-                <span className="font-bold">.env</span>) and restart the Express server to enable
-                registration, sign-in, and database persistence.
+              <Alert tone="warning" title="Database offline">
+                Set <span className="font-bold">MONGODB_URI</span> to enable sign-in and live data persistence.
               </Alert>
             </div>
           )}

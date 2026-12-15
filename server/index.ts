@@ -86,8 +86,22 @@ async function startServer() {
     res.status(404).json({ error: 'API endpoint not found.' });
   });
 
-  // Global error handler for Express routes
-  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  // Global error handler for Express routes (with graceful DB-offline fallback)
+  app.use((err: unknown, req: Request, res: Response, _next: NextFunction) => {
+    const errObj = err as { name?: string; message?: string };
+    if (
+      errObj?.name === 'MongooseError' ||
+      errObj?.name === 'MongoNetworkError' ||
+      errObj?.message?.includes('buffering timed out')
+    ) {
+      console.warn('[AI Studio] Database offline — returning fallback response');
+      if (req.method === 'GET') {
+        res.json(req.path.endsWith('s') || req.path.endsWith('s/') ? [] : {});
+        return;
+      }
+      res.status(503).json({ error: 'Service temporarily unavailable (database offline)' });
+      return;
+    }
     console.error('[Server Error]', err);
     const message = err instanceof Error ? err.message : 'Internal server error.';
     res.status(500).json({ error: message });
