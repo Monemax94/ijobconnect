@@ -131,6 +131,9 @@ export interface AuthedUserRecord {
   photoUrl?: string;
   verificationDocType?: string;
   verificationDocNote?: string;
+  verificationDocUrl?: string;
+  verificationDocMimeType?: string;
+  verificationDocFilename?: string;
   rejectionReason?: string;
   consentAccepted: boolean;
   consentVersion?: string;
@@ -215,6 +218,13 @@ export async function requireAuth(
       photoUrl: userDoc.photoUrl ? String(userDoc.photoUrl) : '',
       verificationDocType: userDoc.verificationDocType ? String(userDoc.verificationDocType) : '',
       verificationDocNote: userDoc.verificationDocNote ? String(userDoc.verificationDocNote) : '',
+      verificationDocUrl: userDoc.verificationDocUrl ? String(userDoc.verificationDocUrl) : '',
+      verificationDocMimeType: userDoc.verificationDocMimeType
+        ? String(userDoc.verificationDocMimeType)
+        : '',
+      verificationDocFilename: userDoc.verificationDocFilename
+        ? String(userDoc.verificationDocFilename)
+        : '',
       rejectionReason: userDoc.rejectionReason ? String(userDoc.rejectionReason) : '',
       consentAccepted: Boolean(userDoc.consentAccepted),
       consentVersion: userDoc.consentVersion ? String(userDoc.consentVersion) : 'NDPA-2023-v1',

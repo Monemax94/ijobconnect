@@ -16,11 +16,13 @@ import {
 } from './auth.ts';
 import {
   deleteAvatarFromCloudinary,
+  deleteVerificationDocFromCloudinary,
   getCachedStaticAssetManifest,
   isAllowedPhotoUrl,
   isCloudinaryConfigured,
   syncStaticAssetsToCloudinary,
   uploadAvatarDataUrl,
+  uploadVerificationDocDataUrl,
 } from './cloudinary.ts';
 import { getLastDbError, isDbConnected } from './db.ts';
 import { hasSmtpConfigured, sendActivationEmail, sendPasswordResetMail } from './mailer.ts';
@@ -132,6 +134,9 @@ function toUserAccountDto(user: Record<string, unknown>) {
       'unverified',
     verificationDocType: user.verificationDocType ? String(user.verificationDocType) : '',
     verificationDocNote: user.verificationDocNote ? String(user.verificationDocNote) : '',
+    verificationDocUrl: user.verificationDocUrl ? String(user.verificationDocUrl) : '',
+    verificationDocMimeType: user.verificationDocMimeType ? String(user.verificationDocMimeType) : '',
+    verificationDocFilename: user.verificationDocFilename ? String(user.verificationDocFilename) : '',
     rejectionReason: user.rejectionReason ? String(user.rejectionReason) : '',
     consentAccepted: Boolean(user.consentAccepted),
     consentVersion: user.consentVersion ? String(user.consentVersion) : 'NDPA-2023-v1',
@@ -643,7 +648,14 @@ export function createApiRouter() {
         await deleteAvatarFromCloudinary(authUser.uid).catch((err) => {
           console.warn('[Cloudinary] Avatar cleanup warning:', err);
         });
-      } else if (storedUrl.startsWith('data:image/') && isCloudinaryConfigured()) {
+      } else if (storedUrl.startsWith('data:image/')) {
+        if (!isCloudinaryConfigured()) {
+          res.status(503).json({
+            error:
+              'Cloudinary is not configured. Check CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET in .env.',
+          });
+          return;
+        }
         storedUrl = await uploadAvatarDataUrl(authUser.uid, storedUrl);
       }
 
@@ -662,9 +674,59 @@ export function createApiRouter() {
       const authUser = req.authUser!;
       const docType = asString(req.body?.docType).slice(0, 80);
       const docNote = asString(req.body?.docNote).slice(0, 280);
-      if (!docType || !docNote) {
-        res.status(400).json({ error: 'Document type and verification note are required.' });
+      const fileDataUrl = typeof req.body?.fileDataUrl === 'string' ? req.body.fileDataUrl.trim() : '';
+      const fileName = asString(req.body?.fileName).slice(0, 120);
+
+      if (!docType) {
+        res.status(400).json({ error: 'Please select an identity document type.' });
         return;
+      }
+
+      const existingUser = await UserModel.findOne({ uid: authUser.uid }).lean();
+      const existingDocUrl = existingUser?.verificationDocUrl
+        ? String(existingUser.verificationDocUrl)
+        : '';
+
+      if (!fileDataUrl && !existingDocUrl) {
+        res.status(400).json({
+          error: 'Please upload an image (JPG/PNG/WebP) or PDF copy of your ID document.',
+        });
+        return;
+      }
+
+      let nextDocUrl = existingDocUrl;
+      let nextDocPublicId = existingUser?.verificationDocPublicId
+        ? String(existingUser.verificationDocPublicId)
+        : '';
+      let nextDocResourceType = existingUser?.verificationDocResourceType
+        ? String(existingUser.verificationDocResourceType)
+        : '';
+      let nextDocMimeType = existingUser?.verificationDocMimeType
+        ? String(existingUser.verificationDocMimeType)
+        : '';
+      let nextDocFilename = existingUser?.verificationDocFilename
+        ? String(existingUser.verificationDocFilename)
+        : '';
+
+      if (fileDataUrl) {
+        if (!isCloudinaryConfigured()) {
+          res.status(503).json({
+            error:
+              'Cloudinary is not configured. Check CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, and CLOUDINARY_API_SECRET in .env.',
+          });
+          return;
+        }
+        const uploaded = await uploadVerificationDocDataUrl(authUser.uid, fileDataUrl, fileName);
+        if (nextDocPublicId && nextDocPublicId !== uploaded.publicId) {
+          await deleteVerificationDocFromCloudinary(nextDocPublicId, nextDocResourceType).catch(
+            (err) => console.warn('[Cloudinary] Old verification doc cleanup warning:', err),
+          );
+        }
+        nextDocUrl = uploaded.url;
+        nextDocPublicId = uploaded.publicId;
+        nextDocResourceType = uploaded.resourceType;
+        nextDocMimeType = uploaded.mimeType;
+        nextDocFilename = uploaded.filename;
       }
 
       await UserModel.updateOne(
@@ -674,10 +736,21 @@ export function createApiRouter() {
             verificationStatus: 'pending',
             verificationDocType: docType,
             verificationDocNote: docNote,
+            verificationDocUrl: nextDocUrl,
+            verificationDocPublicId: nextDocPublicId,
+            verificationDocResourceType: nextDocResourceType,
+            verificationDocMimeType: nextDocMimeType,
+            verificationDocFilename: nextDocFilename,
+            rejectionReason: '',
           },
         },
       );
-      res.json({ ok: true });
+      res.json({
+        ok: true,
+        verificationDocUrl: nextDocUrl,
+        verificationDocMimeType: nextDocMimeType,
+        verificationDocFilename: nextDocFilename,
+      });
     } catch (err) {
       next(err);
     }
@@ -686,10 +759,19 @@ export function createApiRouter() {
   router.delete('/account', requireDb, requireAuth, requireVerified, async (req: AuthedRequest, res: Response, next) => {
     try {
       const uid = req.authUser!.uid;
+      const existing = await UserModel.findOne({ uid })
+        .select('verificationDocPublicId verificationDocResourceType')
+        .lean();
       await Promise.all([
         UserModel.deleteOne({ uid }),
         WorkerProfileModel.deleteOne({ userId: uid }),
         deleteAvatarFromCloudinary(uid).catch(() => undefined),
+        deleteVerificationDocFromCloudinary(
+          existing?.verificationDocPublicId ? String(existing.verificationDocPublicId) : undefined,
+          existing?.verificationDocResourceType
+            ? String(existing.verificationDocResourceType)
+            : undefined,
+        ).catch(() => undefined),
       ]);
       res.json({ ok: true });
     } catch (err) {

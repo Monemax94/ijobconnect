@@ -577,8 +577,14 @@ export default function App() {
               await updateUserPhoto(sessionUser.uid, photoUrl, Boolean(workerProfile));
               await loadWorkspaceData(sessionUser);
             }}
-            onSubmitVerification={async (docType, docNote) => {
-              await submitVerificationRequest(sessionUser.uid, docType, docNote);
+            onSubmitVerification={async (docType, docNote, fileDataUrl, fileName) => {
+              await submitVerificationRequest(
+                sessionUser.uid,
+                docType,
+                docNote,
+                fileDataUrl,
+                fileName,
+              );
               await loadWorkspaceData(sessionUser);
             }}
             onOpenAccountModal={() => setAccountOpen(true)}

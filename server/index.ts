@@ -61,7 +61,7 @@ async function startServer() {
   const allowedOrigins = buildAllowedCorsOrigins();
 
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '2mb' }));
+  app.use(express.json({ limit: '10mb' }));
 
   // Origin-restricted CORS for standalone frontend <-> backend calls
   app.use((req: Request, res: Response, next: NextFunction) => {
@@ -111,6 +111,8 @@ async function startServer() {
       .catch((err) => {
         console.warn('[Cloudinary] Static asset sync warning:', err instanceof Error ? err.message : err);
       });
+  } else {
+    console.log('[Cloudinary] Not configured — set CLOUDINARY_* vars in .env for image and document uploads.');
   }
 
   // Mount API routes

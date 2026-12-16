@@ -240,10 +240,12 @@ export async function submitVerificationRequest(
   _uid: string,
   docType: string,
   docNote: string,
+  fileDataUrl?: string,
+  fileName?: string,
 ): Promise<void> {
   await apiFetch('/api/account/verification', {
     method: 'POST',
-    body: JSON.stringify({ docType, docNote }),
+    body: JSON.stringify({ docType, docNote, fileDataUrl, fileName }),
   });
 }
 

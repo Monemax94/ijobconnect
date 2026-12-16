@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Camera, Check, LogOut, MapPin, Settings, ShieldCheck, Trash2 } from 'lucide-react';
+import { Camera, Check, ExternalLink, FileText, LogOut, MapPin, Settings, ShieldCheck, Trash2, Upload } from 'lucide-react';
 import {
   DAYS_OF_WEEK,
   SKILLS_TAXONOMY,
@@ -9,7 +9,11 @@ import {
   resolveLocationCoords,
 } from '../data/nigeria';
 import type { DayCode, Language, UserAccount, WorkerProfile } from '../types/ijobconnect';
-import { compressProfilePhoto } from '../utils/imageUpload';
+import {
+  compressProfilePhoto,
+  prepareVerificationDocumentUpload,
+  type PreparedVerificationDocument,
+} from '../utils/imageUpload';
 import { LocationSelectorFields } from './LocationSelectorFields';
 import { NigeriaLocationMap } from './NigeriaLocationMap';
 import { VerifiedBadge, VerifiedSealIcon } from './VerifiedBadge';
@@ -35,7 +39,12 @@ interface WorkerProfileScreenProps {
     address: string;
   }) => Promise<void>;
   onUploadPhoto: (photoUrl: string) => Promise<void>;
-  onSubmitVerification: (docType: string, docNote: string) => Promise<void>;
+  onSubmitVerification: (
+    docType: string,
+    docNote: string,
+    fileDataUrl?: string,
+    fileName?: string,
+  ) => Promise<void>;
   onOpenAccountModal: () => void;
   onSignOut: () => Promise<void>;
 }
@@ -54,6 +63,7 @@ export const WorkerProfileScreen: React.FC<WorkerProfileScreenProps> = ({
 }) => {
   const { pushToast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const docFileInputRef = useRef<HTMLInputElement>(null);
 
   const parsedLoc = parseAreaState(existingProfile?.areaName || account.area);
   const initialCoords = resolveLocationCoords(parsedLoc.city, parsedLoc.state);
@@ -84,6 +94,7 @@ export const WorkerProfileScreen: React.FC<WorkerProfileScreenProps> = ({
 
   const [docType, setDocType] = useState(account.verificationDocType || 'National ID / Voter Card');
   const [docNote, setDocNote] = useState(account.verificationDocNote || '');
+  const [pendingDoc, setPendingDoc] = useState<PreparedVerificationDocument | null>(null);
 
   const [photoBusy, setPhotoBusy] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -260,17 +271,36 @@ export const WorkerProfileScreen: React.FC<WorkerProfileScreenProps> = ({
     }
   };
 
+  const handleDocSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setError('');
+    try {
+      const prepared = await prepareVerificationDocumentUpload(file);
+      setPendingDoc(prepared);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to read selected ID document.');
+    }
+  };
+
   const handleVerifySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
-    if (docNote.trim().length < 3) {
-      setError('Please enter a short document reference or description.');
+    if (!pendingDoc && !account.verificationDocUrl) {
+      setError('Please upload an image (JPG/PNG/WebP) or PDF copy of your ID document.');
       return;
     }
     setVerifying(true);
     try {
-      await onSubmitVerification(docType, docNote);
-      pushToast('Verification request submitted to admin', 'success');
+      await onSubmitVerification(
+        docType,
+        docNote.trim(),
+        pendingDoc?.dataUrl,
+        pendingDoc?.filename,
+      );
+      setPendingDoc(null);
+      pushToast('ID document uploaded and submitted for admin verification', 'success');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not submit verification.');
     } finally {
@@ -674,6 +704,28 @@ export const WorkerProfileScreen: React.FC<WorkerProfileScreenProps> = ({
           </Alert>
         )}
 
+        {account.verificationStatus === 'pending' && (
+          <Alert tone="info" title="Pending admin review">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span>
+                Your {account.verificationDocType || 'ID document'} is queued for administrator
+                verification. You can upload a replacement file below if needed.
+              </span>
+              {account.verificationDocUrl && account.verificationDocUrl.startsWith('https://res.cloudinary.com/') && (
+                <a
+                  href={account.verificationDocUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 font-bold text-[#047857] hover:underline whitespace-nowrap"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>View uploaded file</span>
+                </a>
+              )}
+            </div>
+          </Alert>
+        )}
+
         {account.verificationStatus === 'verified' ? (
           <Alert tone="success" title="ID Verified account">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -685,7 +737,7 @@ export const WorkerProfileScreen: React.FC<WorkerProfileScreenProps> = ({
             </div>
           </Alert>
         ) : (
-          <form onSubmit={handleVerifySubmit} className="space-y-3">
+          <form onSubmit={handleVerifySubmit} className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <Field label={t('docTypeLabel')} htmlFor="ver-type">
                 <Select
@@ -698,15 +750,106 @@ export const WorkerProfileScreen: React.FC<WorkerProfileScreenProps> = ({
                   <option value="Business Registration / CAC">Business Registration / CAC</option>
                 </Select>
               </Field>
-              <Field label={t('docNoteLabel')} htmlFor="ver-note" required>
+              <Field label={t('docNoteLabel')} htmlFor="ver-note">
                 <TextInput
                   id="ver-note"
                   value={docNote}
                   onChange={(e) => setDocNote(e.target.value)}
-                  placeholder="e.g. Trade guild card or NIN slip reference"
+                  placeholder="e.g. NIN slip, Voter card, or CAC certificate"
                 />
               </Field>
             </div>
+
+            <div className="space-y-2">
+              <label htmlFor="ver-doc-file" className="block text-sm font-bold text-slate-800">
+                ID Document File (JPG, PNG, WebP, or PDF · max 5 MB)
+                {!account.verificationDocUrl && <span className="text-red-700 ml-1">*</span>}
+              </label>
+
+              <input
+                ref={docFileInputRef}
+                id="ver-doc-file"
+                type="file"
+                accept="image/jpeg,image/png,image/webp,application/pdf,.pdf"
+                onChange={handleDocSelect}
+                className="hidden"
+              />
+
+              <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                {pendingDoc ? (
+                  <div className="flex items-center gap-3 min-w-0">
+                    {pendingDoc.mimeType === 'application/pdf' ? (
+                      <div className="w-12 h-12 rounded-lg bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-800 shrink-0">
+                        <FileText className="w-6 h-6" aria-hidden="true" />
+                      </div>
+                    ) : (
+                      <img
+                        src={pendingDoc.dataUrl}
+                        alt="Selected ID document preview"
+                        className="w-12 h-12 rounded-lg object-cover border border-slate-200 shrink-0"
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-slate-900 truncate">
+                        {pendingDoc.filename}
+                      </p>
+                      <p className="text-xs text-slate-600 tabular-nums">
+                        {pendingDoc.mimeType === 'application/pdf' ? 'PDF document' : 'Image'} ·{' '}
+                        {Math.max(1, Math.round(pendingDoc.sizeBytes / 1024))} KB ready to upload
+                      </p>
+                    </div>
+                  </div>
+                ) : account.verificationDocUrl &&
+                  account.verificationDocUrl.startsWith('https://res.cloudinary.com/') ? (
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-center text-[#047857] shrink-0">
+                      <FileText className="w-5 h-5" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-sm font-bold text-slate-900 truncate">
+                        {account.verificationDocFilename || 'Uploaded ID document'}
+                      </p>
+                      <a
+                        href={account.verificationDocUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs font-bold text-[#047857] hover:underline inline-flex items-center gap-1"
+                      >
+                        <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                        <span>Open current file</span>
+                      </a>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="text-xs text-slate-600">
+                    Select a clear photo or PDF scan of your ID document to upload to Cloudinary.
+                  </div>
+                )}
+
+                <div className="flex items-center gap-2 shrink-0">
+                  {pendingDoc && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setPendingDoc(null)}
+                    >
+                      Clear
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => docFileInputRef.current?.click()}
+                  >
+                    <Upload className="w-4 h-4" aria-hidden="true" />
+                    <span>{pendingDoc || account.verificationDocUrl ? 'Replace file' : 'Choose file'}</span>
+                  </Button>
+                </div>
+              </div>
+            </div>
+
             <Button type="submit" variant="amber" loading={verifying}>
               {t('submitVerify')}
             </Button>

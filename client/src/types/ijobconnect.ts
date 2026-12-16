@@ -43,6 +43,9 @@ export interface UserAccount {
   verificationStatus: VerificationStatus;
   verificationDocType?: string;
   verificationDocNote?: string;
+  verificationDocUrl?: string;
+  verificationDocMimeType?: string;
+  verificationDocFilename?: string;
   rejectionReason?: string;
   consentAccepted: boolean;
   consentVersion?: string;

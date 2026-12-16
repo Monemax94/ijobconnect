@@ -11,6 +11,9 @@ import {
   UserX,
   UserCheck,
   Search,
+  FileText,
+  ExternalLink,
+  Eye,
 } from 'lucide-react';
 import type {
   AuditLogRecord,
@@ -34,7 +37,7 @@ import {
 } from '../services/apiService';
 import { DEFAULT_MATCHING_SETTINGS } from '../services/matchingEngine';
 import { VerifiedBadge } from './VerifiedBadge';
-import { Alert, Button, Card, EmptyState, Field, Spinner, TextInput } from './ui/Primitives';
+import { Alert, Button, Card, EmptyState, Field, Modal, Spinner, TextInput } from './ui/Primitives';
 import { useToast } from './ui/Toast';
 
 interface AdminDashboardScreenProps {
@@ -60,6 +63,7 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ t, a
   const [suspendReasons, setSuspendReasons] = useState<Record<string, string>>({});
   const [userSearch, setUserSearch] = useState('');
   const [userFilter, setUserFilter] = useState<'all' | 'active' | 'suspended'>('all');
+  const [previewDocUser, setPreviewDocUser] = useState<UserAccount | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState('');
 
@@ -339,17 +343,30 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ t, a
                     <div className="min-w-0">
                       <p className="font-bold text-slate-900 truncate">{u.name}</p>
                       <p className="text-xs text-slate-600 truncate">
-                        {u.role} · {u.verificationDocType || 'ID'} · {u.verificationDocNote}
+                        {u.role} · {u.verificationDocType || 'ID'}
+                        {u.verificationDocNote ? ` · ${u.verificationDocNote}` : ''}
                       </p>
                     </div>
-                    <Button
-                      variant="leaf"
-                      size="sm"
-                      loading={busyId === u.uid}
-                      onClick={() => handleVerify(u, 'verified')}
-                    >
-                      Approve
-                    </Button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {u.verificationDocUrl && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setPreviewDocUser(u)}
+                        >
+                          <Eye className="w-4 h-4" aria-hidden="true" />
+                          <span>Inspect ID</span>
+                        </Button>
+                      )}
+                      <Button
+                        variant="leaf"
+                        size="sm"
+                        loading={busyId === u.uid}
+                        onClick={() => handleVerify(u, 'verified')}
+                      >
+                        Approve
+                      </Button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -636,9 +653,36 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ t, a
                         <div className="text-xs font-normal text-slate-500">{u.area}</div>
                       </td>
                       <td className="py-3 pr-4 capitalize">{u.role}</td>
-                      <td className="py-3 pr-4 text-xs text-slate-700">
-                        {u.verificationDocType || '—'}
-                        {u.verificationDocNote ? ` · ${u.verificationDocNote}` : ''}
+                      <td className="py-3 pr-4 text-xs text-slate-700 space-y-1">
+                        <div>
+                          {u.verificationDocType || '—'}
+                          {u.verificationDocNote ? ` · ${u.verificationDocNote}` : ''}
+                        </div>
+                        {u.verificationDocUrl &&
+                          u.verificationDocUrl.startsWith('https://res.cloudinary.com/') && (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => setPreviewDocUser(u)}
+                              className="inline-flex items-center gap-1 font-bold text-[#047857] hover:underline cursor-pointer"
+                            >
+                              <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>
+                                Preview{' '}
+                                {u.verificationDocMimeType === 'application/pdf' ? 'PDF' : 'image'}
+                              </span>
+                            </button>
+                            <a
+                              href={u.verificationDocUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900 hover:underline"
+                            >
+                              <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                              <span>Open tab</span>
+                            </a>
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 pr-4 font-bold capitalize">
                         <span className="inline-flex items-center gap-1">
@@ -823,6 +867,113 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ t, a
           </Card>
         </div>
       )}
+
+      <Modal
+        open={Boolean(previewDocUser)}
+        onClose={() => setPreviewDocUser(null)}
+        title={previewDocUser ? `ID Verification Document · ${previewDocUser.name}` : 'ID Document'}
+      >
+        {previewDocUser && (
+          <div className="space-y-4">
+            <div className="text-xs text-slate-600 space-y-1 bg-slate-50 border border-slate-200 rounded-xl p-3">
+              <p>
+                <span className="font-bold text-slate-900">Document type:</span>{' '}
+                {previewDocUser.verificationDocType || 'Submitted ID'}
+              </p>
+              {previewDocUser.verificationDocNote && (
+                <p>
+                  <span className="font-bold text-slate-900">Note:</span>{' '}
+                  {previewDocUser.verificationDocNote}
+                </p>
+              )}
+              {previewDocUser.verificationDocFilename && (
+                <p>
+                  <span className="font-bold text-slate-900">File:</span>{' '}
+                  {previewDocUser.verificationDocFilename}
+                </p>
+              )}
+            </div>
+
+            {previewDocUser.verificationDocUrl &&
+            previewDocUser.verificationDocUrl.startsWith('https://res.cloudinary.com/') ? (
+              previewDocUser.verificationDocMimeType === 'application/pdf' ||
+              previewDocUser.verificationDocUrl.toLowerCase().endsWith('.pdf') ? (
+                <div className="space-y-3">
+                  <iframe
+                    src={previewDocUser.verificationDocUrl}
+                    title={`ID PDF for ${previewDocUser.name}`}
+                    className="w-full h-[55vh] rounded-xl border border-slate-200 bg-slate-50"
+                  />
+                  <div className="flex justify-end">
+                    <a
+                      href={previewDocUser.verificationDocUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-[#047857] hover:underline"
+                    >
+                      <FileText className="w-4 h-4" aria-hidden="true" />
+                      <span>Open PDF in new tab</span>
+                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                    </a>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-2 flex justify-center">
+                    <img
+                      src={previewDocUser.verificationDocUrl}
+                      alt={`ID document for ${previewDocUser.name}`}
+                      className="max-h-[55vh] w-auto object-contain rounded-lg"
+                    />
+                  </div>
+                  <div className="flex justify-end">
+                    <a
+                      href={previewDocUser.verificationDocUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-xs font-bold text-[#047857] hover:underline"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Open full image in new tab</span>
+                    </a>
+                  </div>
+                </div>
+              )
+            ) : (
+              <p className="text-sm text-slate-600">No document file attached.</p>
+            )}
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-200">
+              <Button
+                variant="leaf"
+                size="sm"
+                loading={busyId === previewDocUser.uid}
+                onClick={async () => {
+                  const target = previewDocUser;
+                  await handleVerify(target, 'verified');
+                  setPreviewDocUser(null);
+                }}
+              >
+                <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                <span>Approve ID</span>
+              </Button>
+              <Button
+                variant="danger"
+                size="sm"
+                loading={busyId === previewDocUser.uid}
+                onClick={async () => {
+                  const target = previewDocUser;
+                  await handleVerify(target, 'rejected');
+                  setPreviewDocUser(null);
+                }}
+              >
+                <XCircle className="w-4 h-4" aria-hidden="true" />
+                <span>Reject</span>
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 };
