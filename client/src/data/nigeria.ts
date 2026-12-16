@@ -25,18 +25,92 @@ export const DAYS_OF_WEEK: {
 ];
 
 export const SKILLS_TAXONOMY: SkillDefinition[] = [
-  { id: 'bricklaying', trade: 'Bricklayers & masons', nameEn: 'Bricklaying', namePcm: 'Lay block', synonyms: ['mason', 'block laying'] },
-  { id: 'block_work', trade: 'Bricklayers & masons', nameEn: 'Block work & plastering', namePcm: 'Plaster wall', synonyms: ['plaster', 'cement', 'mortar'] },
-  { id: 'concrete_mixing', trade: 'Bricklayers & masons', nameEn: 'Concrete mixing', namePcm: 'Mix concrete', synonyms: ['decking', 'cast'] },
-  { id: 'painting', trade: 'Painters', nameEn: 'Interior & exterior painting', namePcm: 'Paint house', synonyms: ['paint', 'emulsion', 'gloss'] },
-  { id: 'screeding', trade: 'Painters', nameEn: 'Wall screeding & POP finish', namePcm: 'Screed wall', synonyms: ['putty', 'smooth wall'] },
-  { id: 'carpentry', trade: 'Carpenters', nameEn: 'Carpentry & woodwork', namePcm: 'Carpenter work', synonyms: ['wood', 'doors', 'furniture'] },
-  { id: 'roofing_formwork', trade: 'Carpenters', nameEn: 'Roofing & decking formwork', namePcm: 'Roof & board work', synonyms: ['formwork', 'roofing'] },
-  { id: 'plumbing', trade: 'Plumbers', nameEn: 'Plumbing & pipe fitting', namePcm: 'Plumber work', synonyms: ['pipes', 'tap', 'toilet'] },
-  { id: 'electrical', trade: 'Electricians', nameEn: 'Electrical wiring', namePcm: 'Light & wire work', synonyms: ['wiring', 'sockets', 'inverter'] },
-  { id: 'tiling', trade: 'Tilers', nameEn: 'Floor & wall tiling', namePcm: 'Lay tiles', synonyms: ['tiles', 'ceramic', 'marble'] },
-  { id: 'cleaning', trade: 'Cleaners', nameEn: 'Post-build & site cleaning', namePcm: 'Wash & clean house', synonyms: ['sweeping', 'washing', 'compound'] },
-  { id: 'loading', trade: 'Loaders & general labourers', nameEn: 'Loading & general labour', namePcm: 'Carry load / helper', synonyms: ['offload', 'cement bags', 'labourer'] },
+  // Construction & Masonry
+  { id: 'bricklaying', trade: 'Construction & Masonry', nameEn: 'Bricklaying', namePcm: 'Lay block', synonyms: ['mason', 'block laying', 'bricklayer'] },
+  { id: 'block_work', trade: 'Construction & Masonry', nameEn: 'Block work & plastering', namePcm: 'Plaster wall', synonyms: ['plaster', 'cement', 'mortar', 'rendering'] },
+  { id: 'concrete_mixing', trade: 'Construction & Masonry', nameEn: 'Concrete mixing & casting', namePcm: 'Mix concrete', synonyms: ['decking', 'cast', 'lintel'] },
+  { id: 'iron_bending', trade: 'Construction & Masonry', nameEn: 'Iron bending & reinforcement', namePcm: 'Bend iron', synonyms: ['rebar', 'steel bender', 'rod'] },
+  { id: 'scaffolding', trade: 'Construction & Masonry', nameEn: 'Scaffolding setup', namePcm: 'Build scaffold', synonyms: ['scaffold', 'bamboo', 'platform'] },
+  { id: 'interlocking_paving', trade: 'Construction & Masonry', nameEn: 'Interlocking & stone paving', namePcm: 'Lay interlock', synonyms: ['paver', 'compound floor', 'kerb'] },
+  { id: 'borehole_digging', trade: 'Construction & Masonry', nameEn: 'Well & soakaway digging', namePcm: 'Dig well or pit', synonyms: ['digging', 'trench', 'soakaway', 'excavation'] },
+  { id: 'demolition', trade: 'Construction & Masonry', nameEn: 'Demolition & site clearing', namePcm: 'Break wall & clear site', synonyms: ['rubble', 'clearing', 'breaker'] },
+
+  // Painting, POP & Finishing
+  { id: 'painting', trade: 'Painting, POP & Finishing', nameEn: 'Interior & exterior painting', namePcm: 'Paint house', synonyms: ['paint', 'emulsion', 'gloss', 'painter'] },
+  { id: 'screeding', trade: 'Painting, POP & Finishing', nameEn: 'Wall screeding & putty', namePcm: 'Screed wall', synonyms: ['putty', 'smooth wall', 'skimming'] },
+  { id: 'pop_ceiling', trade: 'Painting, POP & Finishing', nameEn: 'POP ceiling & cornice', namePcm: 'Do POP ceiling', synonyms: ['pop', 'gypsum', 'pvc ceiling'] },
+  { id: 'tiling', trade: 'Painting, POP & Finishing', nameEn: 'Floor & wall tiling', namePcm: 'Lay tiles', synonyms: ['tiles', 'ceramic', 'marble', 'granite'] },
+  { id: 'wallpaper_decor', trade: 'Painting, POP & Finishing', nameEn: 'Wallpaper & wall panels', namePcm: 'Put wallpaper', synonyms: ['3d panel', 'wall sticker', 'decor'] },
+
+  // Carpentry, Roofing & Furniture
+  { id: 'carpentry', trade: 'Carpentry, Roofing & Furniture', nameEn: 'Carpentry & woodwork', namePcm: 'Carpenter work', synonyms: ['wood', 'doors', 'furniture'] },
+  { id: 'roofing_formwork', trade: 'Carpentry, Roofing & Furniture', nameEn: 'Roofing & decking formwork', namePcm: 'Roof & board work', synonyms: ['formwork', 'roofing', 'zinc', 'gerard'] },
+  { id: 'cabinet_making', trade: 'Carpentry, Roofing & Furniture', nameEn: 'Cabinet & wardrobe fitting', namePcm: 'Make cabinet & wardrobe', synonyms: ['kitchen cabinet', 'shelf', 'joinery'] },
+  { id: 'upholstery', trade: 'Carpentry, Roofing & Furniture', nameEn: 'Furniture upholstery & cushion repair', namePcm: 'Cushion & sofa work', synonyms: ['sofa', 'chair', 'foam', 'leather'] },
+  { id: 'aluminum_glass', trade: 'Carpentry, Roofing & Furniture', nameEn: 'Aluminium windows & glass fitting', namePcm: 'Aluminium & glass work', synonyms: ['casement', 'sliding window', 'glass'] },
+
+  // Plumbing & Water
+  { id: 'plumbing', trade: 'Plumbing & Water', nameEn: 'Plumbing & pipe fitting', namePcm: 'Plumber work', synonyms: ['pipes', 'tap', 'toilet', 'sink'] },
+  { id: 'water_tank_pump', trade: 'Plumbing & Water', nameEn: 'Water tank & pumping machine setup', namePcm: 'Tank & water pump', synonyms: ['sumo', 'gp tank', 'stanchion', 'borehole pump'] },
+  { id: 'septic_drainage', trade: 'Plumbing & Water', nameEn: 'Drainage & soakaway clearing', namePcm: 'Clear gutter & soakaway', synonyms: ['blocked pipe', 'septic', 'gutter'] },
+
+  // Electrical, Solar & Cooling
+  { id: 'electrical', trade: 'Electrical, Solar & Cooling', nameEn: 'Electrical wiring & fittings', namePcm: 'Light & wire work', synonyms: ['wiring', 'sockets', 'changeover', 'electrician'] },
+  { id: 'solar_inverter', trade: 'Electrical, Solar & Cooling', nameEn: 'Solar panel & inverter setup', namePcm: 'Solar & inverter work', synonyms: ['solar', 'inverter', 'battery', 'lithium'] },
+  { id: 'ac_fridge_repair', trade: 'Electrical, Solar & Cooling', nameEn: 'AC & refrigerator servicing', namePcm: 'AC & fridge repair', synonyms: ['air conditioner', 'freezer', 'gas refill'] },
+  { id: 'generator_repair', trade: 'Electrical, Solar & Cooling', nameEn: 'Generator servicing & repair', namePcm: 'Repair gen', synonyms: ['i better pass my neighbor', 'sumec', 'gen mechanic'] },
+  { id: 'cctv_dstv', trade: 'Electrical, Solar & Cooling', nameEn: 'CCTV, satellite dish & decoder setup', namePcm: 'CCTV & DSTV setup', synonyms: ['dish', 'camera', 'gotv', 'starlink'] },
+
+  // Metalwork & Welding
+  { id: 'welding', trade: 'Metalwork & Welding', nameEn: 'Welding & iron gate fabrication', namePcm: 'Welder work', synonyms: ['welder', 'gate', 'arc welding', 'metal'] },
+  { id: 'burglar_proof', trade: 'Metalwork & Welding', nameEn: 'Burglar proof & railing installation', namePcm: 'Put burglar proof', synonyms: ['iron bar', 'handrail', 'protector'] },
+
+  // Auto & Mechanical Repairs
+  { id: 'auto_mechanic', trade: 'Auto & Mechanical Repairs', nameEn: 'Motor mechanic & vehicle repair', namePcm: 'Car mechanic', synonyms: ['engine', 'brake', 'car repair'] },
+  { id: 'auto_electrician', trade: 'Auto & Mechanical Repairs', nameEn: 'Auto electrician (rewiring)', namePcm: 'Rewire motor', synonyms: ['car battery', 'alternator', 'rewire'] },
+  { id: 'panel_beating', trade: 'Auto & Mechanical Repairs', nameEn: 'Panel beating & spray painting', namePcm: 'Panel beater & spray', synonyms: ['car body', 'dent', 'oven spray'] },
+  { id: 'vulcanizer', trade: 'Auto & Mechanical Repairs', nameEn: 'Tyre repair & vulcanizing', namePcm: 'Vulcanizer work', synonyms: ['tyre', 'wheel', 'tube', 'patch'] },
+  { id: 'okada_keke_repair', trade: 'Auto & Mechanical Repairs', nameEn: 'Motorcycle & Keke Napep repair', namePcm: 'Repair bike & Keke', synonyms: ['okada', 'tricycle', 'bike mechanic'] },
+
+  // Domestic & Caregiving
+  { id: 'house_help', trade: 'Domestic & Caregiving', nameEn: 'Housekeeping & domestic help', namePcm: 'House help', synonyms: ['maid', 'chores', 'home keeper'] },
+  { id: 'cleaning', trade: 'Domestic & Caregiving', nameEn: 'Post-build & compound cleaning', namePcm: 'Wash & clean house', synonyms: ['sweeping', 'washing', 'compound', 'fumigation'] },
+  { id: 'laundry_ironing', trade: 'Domestic & Caregiving', nameEn: 'Laundry, washing & ironing', namePcm: 'Wash & iron clothes', synonyms: ['dry cleaning', 'press clothes', 'washman'] },
+  { id: 'cooking_catering', trade: 'Domestic & Caregiving', nameEn: 'Home cooking & event catering', namePcm: 'Cook & cater', synonyms: ['chef', 'pot of soup', 'party food'] },
+  { id: 'nanny_childcare', trade: 'Domestic & Caregiving', nameEn: 'Nanny & childcare support', namePcm: 'Look after pikin', synonyms: ['babysitter', 'childcare', 'school run'] },
+  { id: 'elderly_care', trade: 'Domestic & Caregiving', nameEn: 'Elderly care & home assistance', namePcm: 'Care for mama or papa', synonyms: ['caregiver', 'senior care', 'home attendant'] },
+
+  // Logistics, Driving & Manual Labour
+  { id: 'loading', trade: 'Logistics, Driving & Manual Labour', nameEn: 'Loading, offloading & general labour', namePcm: 'Carry load / helper', synonyms: ['offload', 'cement bags', 'labourer'] },
+  { id: 'truck_moving', trade: 'Logistics, Driving & Manual Labour', nameEn: 'Packing & house/office moving', namePcm: 'Pack & move load', synonyms: ['relocation', 'movers', 'haulage'] },
+  { id: 'dispatch_rider', trade: 'Logistics, Driving & Manual Labour', nameEn: 'Dispatch riding & parcel delivery', namePcm: 'Dispatch rider', synonyms: ['delivery', 'courier', 'waybill'] },
+  { id: 'driver', trade: 'Logistics, Driving & Manual Labour', nameEn: 'Personal or commercial driving', namePcm: 'Driver', synonyms: ['chauffeur', 'van driver', 'bus'] },
+  { id: 'warehouse_helper', trade: 'Logistics, Driving & Manual Labour', nameEn: 'Storekeeping & market offloading', namePcm: 'Store & market helper', synonyms: ['barrow', 'store helper', 'stacking'] },
+
+  // Agriculture & Gardening
+  { id: 'gardening_landscaping', trade: 'Agriculture & Gardening', nameEn: 'Gardening, grass cutting & landscaping', namePcm: 'Cut grass & garden', synonyms: ['lawn', 'mower', 'flowers', 'compound grass'] },
+  { id: 'farm_labour', trade: 'Agriculture & Gardening', nameEn: 'Farm clearing, planting & harvesting', namePcm: 'Farm work', synonyms: ['weeding', 'cassava', 'yam', 'machete'] },
+  { id: 'poultry_livestock', trade: 'Agriculture & Gardening', nameEn: 'Poultry, fish & livestock care', namePcm: 'Poultry & animal care', synonyms: ['catfish', 'broiler', 'goat', 'pig'] },
+  { id: 'tree_trimming', trade: 'Agriculture & Gardening', nameEn: 'Tree cutting & bush clearing', namePcm: 'Cut tree & clear bush', synonyms: ['chainsaw', 'palm tree', 'stump'] },
+
+  // Fashion, Beauty & Personal Services
+  { id: 'tailoring', trade: 'Fashion, Beauty & Personal Services', nameEn: 'Tailoring & garment sewing', namePcm: 'Tailor work', synonyms: ['fashion designer', 'ankara', 'senator', 'sewing'] },
+  { id: 'fashion_alterations', trade: 'Fashion, Beauty & Personal Services', nameEn: 'Clothes mending & alterations', namePcm: 'Mend & adjust cloth', synonyms: ['zip', 'hem', 'obioma'] },
+  { id: 'hair_braiding', trade: 'Fashion, Beauty & Personal Services', nameEn: 'Hairdressing, braiding & weaving', namePcm: 'Make hair & braid', synonyms: ['stylist', 'locs', 'wig', 'salon'] },
+  { id: 'barbing', trade: 'Fashion, Beauty & Personal Services', nameEn: 'Barbing & grooming', namePcm: 'Barber work', synonyms: ['haircut', 'clipper', 'shave'] },
+  { id: 'cobbler_shoe_repair', trade: 'Fashion, Beauty & Personal Services', nameEn: 'Shoe making & cobbler repair', namePcm: 'Repair shoe & bag', synonyms: ['leather', 'sandal', 'bag zip'] },
+
+  // Food, Events & Services
+  { id: 'event_steward', trade: 'Food, Events & Services', nameEn: 'Event serving, ushering & canopy setup', namePcm: 'Event server & canopy', synonyms: ['waiter', 'chair rental', 'party setup'] },
+  { id: 'dishwashing_kitchen', trade: 'Food, Events & Services', nameEn: 'Kitchen assistant & dishwashing', namePcm: 'Kitchen helper & wash plate', synonyms: ['buka', 'restaurant helper', 'pots'] },
+  { id: 'butcher_fish_prep', trade: 'Food, Events & Services', nameEn: 'Meat & fish cutting / prep', namePcm: 'Butcher & fish prep', synonyms: ['abattoir', 'smoke fish', 'chicken dressing'] },
+  { id: 'baker_pastry', trade: 'Food, Events & Services', nameEn: 'Baking, bread & small chops prep', namePcm: 'Bake bread & small chops', synonyms: ['meat pie', 'puff puff', 'oven'] },
+
+  // Security, Errands & Tech Support
+  { id: 'gate_security', trade: 'Security, Errands & Tech Support', nameEn: 'Gatekeeping & security watch', namePcm: 'Gate & security guard', synonyms: ['maiguard', 'watchman', 'night guard'] },
+  { id: 'errand_runner', trade: 'Security, Errands & Tech Support', nameEn: 'Market shopping & local errands', namePcm: 'Run errands & market', synonyms: ['pickup', 'shopping', 'queue'] },
+  { id: 'phone_computer_repair', trade: 'Security, Errands & Tech Support', nameEn: 'Phone & laptop basic repair', namePcm: 'Repair phone & laptop', synonyms: ['screen', 'charging port', 'software'] },
+  { id: 'printing_photocopy', trade: 'Security, Errands & Tech Support', nameEn: 'Banner mounting & print assistant', namePcm: 'Banner & print helper', synonyms: ['flex banner', 'signboard', 'flyers'] },
 ];
 
 export interface NigeriaLocation {
@@ -860,7 +934,8 @@ export function resolveLocationCoords(
 }
 
 export function getSkillLabel(skillId: string, lang: 'en' | 'pcm'): string {
-  const found = SKILLS_TAXONOMY.find((s) => s.id === skillId);
+  const normalized = skillId.trim().toLowerCase();
+  const found = SKILLS_TAXONOMY.find((s) => s.id === normalized);
   if (!found) return skillId;
   return lang === 'pcm' ? found.namePcm : found.nameEn;
 }

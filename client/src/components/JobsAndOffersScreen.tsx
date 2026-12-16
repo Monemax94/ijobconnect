@@ -78,6 +78,33 @@ export const JobsAndOffersScreen: React.FC<JobsAndOffersScreenProps> = ({
 
   const todayStr = new Date().toISOString().slice(0, 10);
 
+  const skillFilterGroups = useMemo(() => {
+    const groups = new Map<string, { id: string; label: string }[]>();
+    const knownIds = new Set<string>();
+    for (const s of SKILLS_TAXONOMY) {
+      knownIds.add(s.id.toLowerCase());
+      const list = groups.get(s.trade) || [];
+      list.push({ id: s.id, label: lang === 'pcm' ? s.namePcm : s.nameEn });
+      groups.set(s.trade, list);
+    }
+
+    const customSeen = new Set<string>();
+    const customItems: { id: string; label: string }[] = [];
+    for (const job of openJobs) {
+      for (const rawSkill of job.requiredSkills) {
+        const key = rawSkill.trim().toLowerCase();
+        if (key && !knownIds.has(key) && !customSeen.has(key)) {
+          customSeen.add(key);
+          customItems.push({ id: rawSkill.trim(), label: rawSkill.trim() });
+        }
+      }
+    }
+    if (customItems.length > 0) {
+      groups.set('Other posted skills', customItems);
+    }
+    return Array.from(groups.entries());
+  }, [openJobs, lang]);
+
   const rankedJobs = useMemo(() => {
     const withScores = openJobs.map((job) => ({
       job,
@@ -88,10 +115,16 @@ export const JobsAndOffersScreen: React.FC<JobsAndOffersScreenProps> = ({
       if (filter === 'today' && item.job.dateStr !== todayStr) return false;
       if (filter === '5km' && item.distanceKm > 5) return false;
       if (filter === 'pay8k' && item.job.payPerDay < 8000) return false;
-      if (skillFilter !== 'all' && !item.job.requiredSkills.includes(skillFilter)) return false;
+      if (
+        skillFilter !== 'all' &&
+        !item.job.requiredSkills.some((s) => s.trim().toLowerCase() === skillFilter.toLowerCase())
+      ) {
+        return false;
+      }
       if (searchTerm.trim()) {
         const q = searchTerm.toLowerCase();
-        const hay = `${item.job.title} ${item.job.areaName} ${item.job.employerName}`.toLowerCase();
+        const skillText = item.job.requiredSkills.map((s) => getSkillLabel(s, lang)).join(' ');
+        const hay = `${item.job.title} ${item.job.areaName} ${item.job.employerName} ${skillText}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -104,7 +137,7 @@ export const JobsAndOffersScreen: React.FC<JobsAndOffersScreenProps> = ({
     });
 
     return filtered;
-  }, [openJobs, workerProfile, matchingSettings, filter, skillFilter, searchTerm, sortBy, todayStr]);
+  }, [openJobs, workerProfile, matchingSettings, filter, skillFilter, searchTerm, sortBy, todayStr, lang]);
 
   const sortedOffers = useMemo(() => {
     return [...myOffers].sort((a, b) => b.score - a.score);
@@ -304,10 +337,14 @@ export const JobsAndOffersScreen: React.FC<JobsAndOffersScreenProps> = ({
                   onChange={(e) => setSkillFilter(e.target.value)}
                 >
                   <option value="all">All skills</option>
-                  {SKILLS_TAXONOMY.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {lang === 'pcm' ? s.namePcm : s.nameEn}
-                    </option>
+                  {skillFilterGroups.map(([trade, items]) => (
+                    <optgroup key={trade} label={trade}>
+                      {items.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.label}
+                        </option>
+                      ))}
+                    </optgroup>
                   ))}
                 </Select>
               </div>

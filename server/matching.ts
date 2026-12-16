@@ -63,15 +63,64 @@ export const SKILLS_TAXONOMY_IDS: string[] = [
   'bricklaying',
   'block_work',
   'concrete_mixing',
+  'iron_bending',
+  'scaffolding',
+  'interlocking_paving',
+  'borehole_digging',
+  'demolition',
   'painting',
   'screeding',
+  'pop_ceiling',
+  'tiling',
+  'wallpaper_decor',
   'carpentry',
   'roofing_formwork',
+  'cabinet_making',
+  'upholstery',
+  'aluminum_glass',
   'plumbing',
+  'water_tank_pump',
+  'septic_drainage',
   'electrical',
-  'tiling',
+  'solar_inverter',
+  'ac_fridge_repair',
+  'generator_repair',
+  'cctv_dstv',
+  'welding',
+  'burglar_proof',
+  'auto_mechanic',
+  'auto_electrician',
+  'panel_beating',
+  'vulcanizer',
+  'okada_keke_repair',
+  'house_help',
   'cleaning',
+  'laundry_ironing',
+  'cooking_catering',
+  'nanny_childcare',
+  'elderly_care',
   'loading',
+  'truck_moving',
+  'dispatch_rider',
+  'driver',
+  'warehouse_helper',
+  'gardening_landscaping',
+  'farm_labour',
+  'poultry_livestock',
+  'tree_trimming',
+  'tailoring',
+  'fashion_alterations',
+  'hair_braiding',
+  'barbing',
+  'cobbler_shoe_repair',
+  'event_steward',
+  'dishwashing_kitchen',
+  'butcher_fish_prep',
+  'baker_pastry',
+  'gate_security',
+  'errand_runner',
+  'phone_computer_repair',
+  'printing_photocopy',
 ];
 
 const EARTH_RADIUS_KM = 6371;
@@ -102,23 +151,20 @@ export function computeCosineSkillSimilarity(
   workerSkills: string[],
   jobSkills: string[],
 ): number {
-  const wSet = new Set(workerSkills);
-  const jSet = new Set(jobSkills);
+  const wSet = new Set(workerSkills.map((s) => s.trim().toLowerCase()).filter(Boolean));
+  const jSet = new Set(jobSkills.map((s) => s.trim().toLowerCase()).filter(Boolean));
+
+  if (wSet.size === 0 || jSet.size === 0) return 0;
 
   let dot = 0;
-  let normW = 0;
-  let normJ = 0;
-
-  for (const id of SKILLS_TAXONOMY_IDS) {
-    const wVal = wSet.has(id) ? 1 : 0;
-    const jVal = jSet.has(id) ? 1 : 0;
-    dot += wVal * jVal;
-    normW += wVal * wVal;
-    normJ += jVal * jVal;
+  for (const skill of jSet) {
+    if (wSet.has(skill)) {
+      dot += 1;
+    }
   }
 
-  if (normW === 0 || normJ === 0) return 0;
-  return Math.round((dot / (Math.sqrt(normW) * Math.sqrt(normJ))) * 1000) / 1000;
+  if (dot === 0) return 0;
+  return Math.round((dot / (Math.sqrt(wSet.size) * Math.sqrt(jSet.size))) * 1000) / 1000;
 }
 
 function parseMinutes(hhmm: string): number {

@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Check, HelpCircle, MapPin, Minus, Plus, RefreshCw, Star, Users, XCircle } from 'lucide-react';
 import {
-  SKILLS_TAXONOMY,
   formatAreaLabel,
   getLocationsForState,
   getSkillLabel,
@@ -19,6 +18,7 @@ import type {
 import { LocationSelectorFields } from './LocationSelectorFields';
 import { NigeriaLocationMap } from './NigeriaLocationMap';
 import { MatchBreakdownModal, type BreakdownData } from './MatchBreakdownModal';
+import { SkillSelectorField } from './SkillSelectorField';
 import { Alert, Button, Card, EmptyState, Field, Modal, TextInput } from './ui/Primitives';
 import { useToast } from './ui/Toast';
 
@@ -125,12 +125,6 @@ export const EmployerJobsScreen: React.FC<EmployerJobsScreenProps> = ({
     }
   };
 
-  const toggleSkill = (id: string) => {
-    setRequiredSkills((prev) =>
-      prev.includes(id) ? (prev.length > 1 ? prev.filter((s) => s !== id) : prev) : [...prev, id],
-    );
-  };
-
   const handleMapSelect = (
     _areaLabel: string,
     st: string,
@@ -170,6 +164,10 @@ export const EmployerJobsScreen: React.FC<EmployerJobsScreenProps> = ({
     setError('');
     if (title.trim().length < 3) {
       setError('Enter a job title (at least 3 characters).');
+      return;
+    }
+    if (requiredSkills.length === 0) {
+      setError('Select or enter at least one required skill.');
       return;
     }
     if (endTime <= startTime) {
@@ -287,30 +285,15 @@ export const EmployerJobsScreen: React.FC<EmployerJobsScreenProps> = ({
                 />
               </Field>
 
-              <div>
-                <p className="text-sm font-bold text-slate-800 mb-2">{t('skillsReqLabel')}</p>
-                <div className="flex flex-wrap gap-2">
-                  {SKILLS_TAXONOMY.map((s) => {
-                    const active = requiredSkills.includes(s.id);
-                    return (
-                      <button
-                        key={s.id}
-                        type="button"
-                        onClick={() => toggleSkill(s.id)}
-                        aria-pressed={active}
-                        className={`min-h-[42px] px-3 py-1.5 rounded-xl border text-sm font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
-                          active
-                            ? 'bg-[#047857] text-white border-[#065F46]'
-                            : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
-                        }`}
-                      >
-                        {active && <Check className="w-4 h-4" aria-hidden="true" />}
-                        <span>{lang === 'pcm' ? s.namePcm : s.nameEn}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+              <SkillSelectorField
+                idPrefix="job-skills"
+                label={t('skillsReqLabel')}
+                lang={lang}
+                selectedSkills={requiredSkills}
+                onChange={setRequiredSkills}
+                required
+                helperText="Select one or more skills from the dropdown, or choose Other to type any skill not listed."
+              />
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>

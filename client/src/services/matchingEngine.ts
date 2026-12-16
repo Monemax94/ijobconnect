@@ -55,24 +55,20 @@ export function computeCosineSkillSimilarity(
   workerSkills: string[],
   jobSkills: string[],
 ): number {
-  const vocab = SKILLS_TAXONOMY.map((s) => s.id);
-  const wSet = new Set(workerSkills);
-  const jSet = new Set(jobSkills);
+  const wSet = new Set(workerSkills.map((s) => s.trim().toLowerCase()).filter(Boolean));
+  const jSet = new Set(jobSkills.map((s) => s.trim().toLowerCase()).filter(Boolean));
+
+  if (wSet.size === 0 || jSet.size === 0) return 0;
 
   let dot = 0;
-  let normW = 0;
-  let normJ = 0;
-
-  for (const id of vocab) {
-    const wVal = wSet.has(id) ? 1 : 0;
-    const jVal = jSet.has(id) ? 1 : 0;
-    dot += wVal * jVal;
-    normW += wVal * wVal;
-    normJ += jVal * jVal;
+  for (const skill of jSet) {
+    if (wSet.has(skill)) {
+      dot += 1;
+    }
   }
 
-  if (normW === 0 || normJ === 0) return 0;
-  return Math.round((dot / (Math.sqrt(normW) * Math.sqrt(normJ))) * 1000) / 1000;
+  if (dot === 0) return 0;
+  return Math.round((dot / (Math.sqrt(wSet.size) * Math.sqrt(jSet.size))) * 1000) / 1000;
 }
 
 function parseMinutes(hhmm: string): number {

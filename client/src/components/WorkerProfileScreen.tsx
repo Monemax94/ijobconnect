@@ -1,8 +1,7 @@
 import React, { useRef, useState } from 'react';
-import { Camera, Check, ExternalLink, FileText, LogOut, MapPin, Settings, ShieldCheck, Trash2, Upload } from 'lucide-react';
+import { Camera, ExternalLink, FileText, LogOut, MapPin, Settings, ShieldCheck, Trash2, Upload } from 'lucide-react';
 import {
   DAYS_OF_WEEK,
-  SKILLS_TAXONOMY,
   formatAreaLabel,
   getLocationsForState,
   parseAreaState,
@@ -16,6 +15,7 @@ import {
 } from '../utils/imageUpload';
 import { LocationSelectorFields } from './LocationSelectorFields';
 import { NigeriaLocationMap } from './NigeriaLocationMap';
+import { SkillSelectorField } from './SkillSelectorField';
 import { VerifiedBadge, VerifiedSealIcon } from './VerifiedBadge';
 import { Alert, Button, Card, Field, Select, TextInput } from './ui/Primitives';
 import { useToast } from './ui/Toast';
@@ -141,12 +141,6 @@ export const WorkerProfileScreen: React.FC<WorkerProfileScreenProps> = ({
     } finally {
       setPhotoBusy(false);
     }
-  };
-
-  const toggleSkill = (id: string) => {
-    setSkills((prev) =>
-      prev.includes(id) ? (prev.length > 1 ? prev.filter((s) => s !== id) : prev) : [...prev, id],
-    );
   };
 
   const toggleDay = (day: DayCode) => {
@@ -461,30 +455,15 @@ export const WorkerProfileScreen: React.FC<WorkerProfileScreenProps> = ({
                 />
               </Field>
 
-              <div>
-                <p className="text-sm font-bold text-slate-800 mb-2">{t('mySkills')}</p>
-                <div className="flex flex-wrap gap-2">
-                  {SKILLS_TAXONOMY.map((skill) => {
-                    const active = skills.includes(skill.id);
-                    return (
-                      <button
-                        key={skill.id}
-                        type="button"
-                        onClick={() => toggleSkill(skill.id)}
-                        aria-pressed={active}
-                        className={`min-h-[42px] px-3.5 py-1.5 rounded-xl border text-sm font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
-                          active
-                            ? 'bg-[#047857] text-white border-[#065F46]'
-                            : 'bg-white text-slate-800 border-slate-300 hover:bg-slate-50'
-                        }`}
-                      >
-                        {active && <Check className="w-4 h-4 shrink-0" aria-hidden="true" />}
-                        <span>{lang === 'pcm' ? skill.namePcm : skill.nameEn}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+              <SkillSelectorField
+                idPrefix="wp-skills"
+                label={t('mySkills')}
+                lang={lang}
+                selectedSkills={skills}
+                onChange={setSkills}
+                required
+                helperText="Select all informal trades or daily skills you offer, or choose Other to add a skill not listed."
+              />
 
               <label className="flex items-center gap-3 cursor-pointer min-h-[44px] pt-1">
                 <input

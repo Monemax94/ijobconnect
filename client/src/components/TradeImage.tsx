@@ -67,25 +67,63 @@ function loadCloudinaryStaticAssets(): Promise<Partial<Record<StaticAssetKey, st
 }
 
 export function getTradeImageForSkills(skillIds: string[]): { src: string; alt: string } {
-  const first = skillIds[0] ?? '';
-  if (['bricklaying', 'block_work', 'concrete_mixing'].includes(first)) {
-    return { src: TRADE_IMAGES.bricklayer, alt: 'Nigerian bricklayer laying sandcrete blocks on site' };
+  const first = (skillIds[0] ?? '').toLowerCase();
+  if (
+    [
+      'bricklaying',
+      'block_work',
+      'concrete_mixing',
+      'iron_bending',
+      'scaffolding',
+      'interlocking_paving',
+      'borehole_digging',
+      'demolition',
+    ].includes(first)
+  ) {
+    return { src: TRADE_IMAGES.bricklayer, alt: 'Nigerian artisan performing masonry and construction work on site' };
   }
-  if (['painting', 'screeding', 'tiling'].includes(first)) {
+  if (
+    ['painting', 'screeding', 'pop_ceiling', 'tiling', 'wallpaper_decor'].includes(first)
+  ) {
     return { src: TRADE_IMAGES.painterTiler, alt: 'Nigerian painter and tiler finishing a sunlit interior' };
   }
-  if (['plumbing', 'electrical'].includes(first)) {
+  if (
+    [
+      'plumbing',
+      'water_tank_pump',
+      'septic_drainage',
+      'electrical',
+      'solar_inverter',
+      'ac_fridge_repair',
+      'generator_repair',
+      'cctv_dstv',
+      'phone_computer_repair',
+    ].includes(first)
+  ) {
     return {
       src: TRADE_IMAGES.electricianPlumber,
-      alt: 'Verified Nigerian electrical and plumbing technician inspecting a panel',
+      alt: 'Verified Nigerian electrical, solar, or plumbing technician at work',
     };
   }
-  if (['carpentry', 'roofing_formwork'].includes(first)) {
-    return { src: TRADE_IMAGES.carpenter, alt: 'Nigerian carpenter checking shift updates at timber workshop' };
+  if (
+    [
+      'carpentry',
+      'roofing_formwork',
+      'cabinet_making',
+      'upholstery',
+      'aluminum_glass',
+      'welding',
+      'burglar_proof',
+      'tailoring',
+      'fashion_alterations',
+      'cobbler_shoe_repair',
+    ].includes(first)
+  ) {
+    return { src: TRADE_IMAGES.carpenter, alt: 'Nigerian skilled craftsperson in workshop' };
   }
   return {
     src: TRADE_IMAGES.cleanerLoader,
-    alt: 'Nigerian site support workers organizing cement and cleaning veranda',
+    alt: 'Nigerian site support and service workers on shift',
   };
 }
 
