@@ -94,6 +94,7 @@ export default function App() {
   const [resetToken, setResetToken] = useState('');
   const [dbOfflineWarning, setDbOfflineWarning] = useState(false);
   const [activationNotice, setActivationNotice] = useState('');
+  const [prefillSignInEmail, setPrefillSignInEmail] = useState('');
   const [loginSuccessNotice, setLoginSuccessNotice] = useState('');
   const [profileReminderDismissed, setProfileReminderDismissed] = useState(false);
 
@@ -179,7 +180,7 @@ export default function App() {
 
   useEffect(() => {
     if (!activationNotice) return;
-    const timer = window.setTimeout(() => setActivationNotice(''), 5000);
+    const timer = window.setTimeout(() => setActivationNotice(''), 8000);
     return () => window.clearTimeout(timer);
   }, [activationNotice]);
 
@@ -267,14 +268,18 @@ export default function App() {
         try {
           const res = await verifyEmailToken(activateParam);
           if (!active) return;
-          setSessionUser(res.user);
-          setEmailVerified(true);
+          setAuthToken(null);
+          setSessionUser(null);
+          setEmailVerified(false);
+          setAccount(null);
+          setWorkerProfile(null);
           setPreviewActivationUrl(undefined);
-          setActivationNotice('Your email is confirmed. Welcome to iJobConnect.');
-          await loadWorkspaceData(res.user, {
-            redirectToDashboardOnReady: true,
-            loginMessage: `Login successful! Welcome, ${res.user.name || res.user.email}.`,
-          });
+          setActivationSmtpError('');
+          setPrefillSignInEmail(res.user.email || '');
+          setActivationNotice(
+            'Your email is confirmed! Please sign in with your email and password to continue.',
+          );
+          setRoute('sign-in');
         } catch (err) {
           if (active) {
             setAuthError(err instanceof Error ? err.message : 'Activation link is invalid or expired.');
@@ -338,6 +343,7 @@ export default function App() {
   ) => {
     setAuthError('');
     setActivationNotice('');
+    setPrefillSignInEmail('');
     setSessionUser(user);
     setEmailVerified(user.emailVerified);
     setPreviewActivationUrl(nextPreviewUrl);
@@ -354,27 +360,39 @@ export default function App() {
   const handleActivateWithToken = async (token: string): Promise<void> => {
     setAuthError('');
     const res = await verifyEmailToken(token);
-    setSessionUser(res.user);
-    setEmailVerified(true);
+    setAuthToken(null);
+    setSessionUser(null);
+    setEmailVerified(false);
+    setAccount(null);
+    setWorkerProfile(null);
     setPreviewActivationUrl(undefined);
     setActivationSmtpError('');
-    setActivationNotice('Your email is confirmed. Welcome to iJobConnect.');
-    await loadWorkspaceData(res.user, {
-      redirectToDashboardOnReady: true,
-      loginMessage: `Login successful! Welcome, ${res.user.name || res.user.email}.`,
-    });
+    setPrefillSignInEmail(res.user.email || '');
+    setActivationNotice(
+      'Your email is confirmed! Please sign in with your email and password to continue.',
+    );
+    setRoute('sign-in');
   };
 
   const handleCheckEmailVerified = async (): Promise<boolean> => {
     const res = await fetchCurrentSession();
     const verified = Boolean(res.user.emailVerified);
-    setSessionUser(res.user);
-    setEmailVerified(verified);
     if (verified) {
-      await loadWorkspaceData(res.user, {
-        redirectToDashboardOnReady: true,
-        loginMessage: `Login successful! Welcome, ${res.user.name || res.user.email}.`,
-      });
+      setAuthToken(null);
+      setSessionUser(null);
+      setEmailVerified(false);
+      setAccount(null);
+      setWorkerProfile(null);
+      setPreviewActivationUrl(undefined);
+      setActivationSmtpError('');
+      setPrefillSignInEmail(res.user.email || '');
+      setActivationNotice(
+        'Your email is confirmed! Please sign in with your email and password to continue.',
+      );
+      setRoute('sign-in');
+    } else {
+      setSessionUser(res.user);
+      setEmailVerified(false);
     }
     return verified;
   };
@@ -474,6 +492,7 @@ export default function App() {
             lang={lang}
             t={t}
             resetToken={resetToken}
+            initialEmail={prefillSignInEmail}
             onSwitchMode={(next) => setRoute(next)}
             onAuthSuccess={handleAuthSuccess}
             onBackHome={() => setRoute('home')}

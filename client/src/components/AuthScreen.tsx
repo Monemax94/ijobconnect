@@ -30,6 +30,7 @@ interface AuthScreenProps {
   lang: Language;
   t: (key: string) => string;
   resetToken?: string;
+  initialEmail?: string;
   onSwitchMode: (mode: AuthMode) => void;
   onAuthSuccess: (user: SessionUser, previewActivationUrl?: string, smtpError?: string) => void;
   onBackHome: () => void;
@@ -84,6 +85,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   lang,
   t,
   resetToken = '',
+  initialEmail = '',
   onSwitchMode,
   onAuthSuccess,
   onBackHome,
@@ -91,7 +93,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const parsedDefaultArea = parseAreaState(undefined);
   const [role, setRole] = useState<Exclude<UserRole, 'admin'>>('job-seeker');
   const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(initialEmail);
   const [phone, setPhone] = useState('');
   const [selectedState, setSelectedState] = useState(parsedDefaultArea.state);
   const [selectedCity, setSelectedCity] = useState(parsedDefaultArea.city);
@@ -110,6 +112,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [previewResetUrl, setPreviewResetUrl] = useState('');
   const [resetSuccess, setResetSuccess] = useState(false);
   const [activeResetToken, setActiveResetToken] = useState(resetToken);
+
+  useEffect(() => {
+    if (initialEmail) {
+      setEmail(initialEmail);
+    }
+  }, [initialEmail]);
 
   // Flash auth/invalid-credentials error and automatically hide it after a few seconds
   useEffect(() => {
@@ -909,7 +917,7 @@ export const EmailActivationGate: React.FC<EmailActivationGateProps> = ({
             {!smtpConfigured && previewUrl ? ' (or click the local activation button above)' : ''}.
           </p>
           <p>2. Follow the verification link to activate your email.</p>
-          <p>3. Return here and tap &ldquo;I&apos;ve confirmed my email&rdquo; below.</p>
+          <p>3. Sign in on the login page with your email and password to open your dashboard.</p>
         </div>
 
         <div className="flex flex-col sm:flex-row gap-3">

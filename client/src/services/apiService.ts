@@ -158,18 +158,12 @@ export async function fetchCurrentSession(): Promise<{
 
 export async function verifyEmailToken(token: string): Promise<{
   ok: boolean;
-  token: string;
   user: SessionUser;
 }> {
-  const res = await apiFetch<{ ok: boolean; token: string; user: SessionUser }>(
-    '/api/auth/verify-email',
-    {
-      method: 'POST',
-      body: JSON.stringify({ token }),
-    },
-  );
-  setAuthToken(res.token);
-  return res;
+  return apiFetch<{ ok: boolean; user: SessionUser }>('/api/auth/verify-email', {
+    method: 'POST',
+    body: JSON.stringify({ token }),
+  });
 }
 
 export async function resendVerificationEmail(): Promise<{
