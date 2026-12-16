@@ -5,15 +5,31 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isCloudinaryConfigured, syncStaticAssetsToCloudinary } from './cloudinary.ts';
 import { connectMongo } from './db.ts';
+import { hasSmtpConfigured, resolveSmtpConfig, verifySmtpConnection } from './mailer.ts';
 import { createApiRouter } from './routes.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
 
-// Load server/.env first, then fallback to root .env
-dotenv.config({ path: path.resolve(__dirname, '.env') });
-dotenv.config({ path: path.resolve(ROOT_DIR, '.env') });
+function loadEnvFileSkippingEmpty(filePath: string): void {
+  if (!fs.existsSync(filePath)) return;
+  try {
+    const parsed = dotenv.parse(fs.readFileSync(filePath, 'utf8'));
+    for (const [key, value] of Object.entries(parsed)) {
+      const existing = process.env[key];
+      if ((!existing || !existing.trim()) && value.trim()) {
+        process.env[key] = value.trim();
+      }
+    }
+  } catch (err) {
+    console.warn(`[Env] Unable to read ${filePath}:`, err instanceof Error ? err.message : err);
+  }
+}
+
+// Load server/.env first, then fallback to root .env without letting empty keys block valid ones
+loadEnvFileSkippingEmpty(path.resolve(__dirname, '.env'));
+loadEnvFileSkippingEmpty(path.resolve(ROOT_DIR, '.env'));
 
 function buildAllowedCorsOrigins(): Set<string> {
   const allowed = new Set<string>([
@@ -65,6 +81,25 @@ async function startServer() {
 
   // Connect to MongoDB (gracefully logs a warning if local mongod is offline)
   await connectMongo();
+
+  const smtpCfg = resolveSmtpConfig();
+  if (hasSmtpConfigured() && smtpCfg) {
+    void verifySmtpConnection()
+      .then((res) => {
+        if (res.ok) {
+          console.log(`[Mailer] SMTP ready (${smtpCfg.host}:${smtpCfg.port}, from: ${smtpCfg.from})`);
+        } else {
+          console.warn(
+            `[Mailer] SMTP configured (${smtpCfg.host}:${smtpCfg.port}) but verification failed: ${res.error}`,
+          );
+        }
+      })
+      .catch((err) => {
+        console.warn('[Mailer] SMTP verification warning:', err instanceof Error ? err.message : err);
+      });
+  } else {
+    console.log('[Mailer] SMTP not configured — activation and reset links will print in terminal.');
+  }
 
   if (isCloudinaryConfigured()) {
     void syncStaticAssetsToCloudinary(false)

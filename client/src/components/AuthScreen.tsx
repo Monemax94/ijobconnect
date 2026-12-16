@@ -31,7 +31,7 @@ interface AuthScreenProps {
   t: (key: string) => string;
   resetToken?: string;
   onSwitchMode: (mode: AuthMode) => void;
-  onAuthSuccess: (user: SessionUser, previewActivationUrl?: string) => void;
+  onAuthSuccess: (user: SessionUser, previewActivationUrl?: string, smtpError?: string) => void;
   onBackHome: () => void;
 }
 
@@ -195,7 +195,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         area: resolvedArea,
         consentAccepted,
       });
-      onAuthSuccess(res.user, res.previewActivationUrl);
+      onAuthSuccess(res.user, res.previewActivationUrl, res.smtpError);
     } catch (err) {
       setError(mapAuthError(err, lang));
     } finally {
@@ -753,17 +753,21 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 interface EmailActivationGateProps {
   email: string;
   lang: Language;
+  smtpConfigured?: boolean;
   previewActivationUrl?: string;
+  initialSmtpError?: string;
   onActivateWithToken: (token: string) => Promise<void>;
   onCheckVerified: () => Promise<boolean>;
-  onResendEmail: () => Promise<{ previewActivationUrl?: string }>;
+  onResendEmail: () => Promise<{ sentViaSmtp?: boolean; previewActivationUrl?: string }>;
   onSignOut: () => Promise<void>;
 }
 
 export const EmailActivationGate: React.FC<EmailActivationGateProps> = ({
   email,
   lang,
+  smtpConfigured = false,
   previewActivationUrl: initialPreviewUrl,
+  initialSmtpError = '',
   onActivateWithToken,
   onCheckVerified,
   onResendEmail,
@@ -776,7 +780,14 @@ export const EmailActivationGate: React.FC<EmailActivationGateProps> = ({
   const [statusMessage, setStatusMessage] = useState<{
     tone: 'info' | 'success' | 'warning' | 'error';
     text: string;
-  } | null>(null);
+  } | null>(
+    initialSmtpError
+      ? {
+          tone: 'error',
+          text: `We could not deliver the activation email via SMTP (${initialSmtpError}). Check your SMTP credentials in .env and tap "Resend link".`,
+        }
+      : null,
+  );
 
   const handleCheck = async () => {
     setChecking(true);
@@ -789,7 +800,9 @@ export const EmailActivationGate: React.FC<EmailActivationGateProps> = ({
           text:
             lang === 'pcm'
               ? 'Your email never confirm yet. Click di link first, then tap dis button again.'
-              : 'Your email is not confirmed yet. Click the activation link in your inbox (or use the local activation button if SMTP is off) and try again.',
+              : smtpConfigured || !previewUrl
+                ? 'Your email is not confirmed yet. Open the activation link sent to your inbox (check spam/junk if needed) and try again.'
+                : 'Your email is not confirmed yet. Click the activation link in your inbox (or use the local activation button below) and try again.',
         });
       }
     } catch (err) {
@@ -807,7 +820,9 @@ export const EmailActivationGate: React.FC<EmailActivationGateProps> = ({
     setStatusMessage(null);
     try {
       const res = await onResendEmail();
-      if (res.previewActivationUrl) {
+      if (res.sentViaSmtp) {
+        setPreviewUrl('');
+      } else if (res.previewActivationUrl) {
         setPreviewUrl(res.previewActivationUrl);
       }
       setStatusMessage({
@@ -868,7 +883,7 @@ export const EmailActivationGate: React.FC<EmailActivationGateProps> = ({
 
         {statusMessage && <Alert tone={statusMessage.tone}>{statusMessage.text}</Alert>}
 
-        {previewUrl && (
+        {!smtpConfigured && previewUrl && (
           <Alert tone="info" title="Local development activation link">
             <p className="mb-3">
               SMTP email delivery is not configured locally. Click below to activate your account
@@ -889,7 +904,10 @@ export const EmailActivationGate: React.FC<EmailActivationGateProps> = ({
 
         <div className="space-y-2 text-xs text-slate-600 border-t border-b border-slate-200 py-4">
           <p className="font-bold text-slate-800">Next steps:</p>
-          <p>1. Open the activation email (or click the local activation button above if shown).</p>
+          <p>
+            1. Open the activation email sent to your inbox
+            {!smtpConfigured && previewUrl ? ' (or click the local activation button above)' : ''}.
+          </p>
           <p>2. Follow the verification link to activate your email.</p>
           <p>3. Return here and tap &ldquo;I&apos;ve confirmed my email&rdquo; below.</p>
         </div>

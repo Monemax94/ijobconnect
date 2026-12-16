@@ -294,6 +294,7 @@ export function createApiRouter() {
         },
         sentViaSmtp: mailRes.sentViaSmtp,
         ...(mailRes.previewUrl ? { previewActivationUrl: mailRes.previewUrl } : {}),
+        ...(mailRes.smtpError ? { smtpError: mailRes.smtpError } : {}),
       });
     } catch (err) {
       next(err);
@@ -451,6 +452,14 @@ export function createApiRouter() {
         origin: getRequestOrigin(req),
       });
 
+      if (mailRes.smtpError) {
+        res.status(502).json({
+          error: `Unable to send activation email via SMTP: ${mailRes.smtpError}`,
+          code: 'mail/smtp-failed',
+        });
+        return;
+      }
+
       res.json({
         ok: true,
         sentViaSmtp: mailRes.sentViaSmtp,
@@ -486,6 +495,14 @@ export function createApiRouter() {
         rawToken: raw,
         origin: getRequestOrigin(req),
       });
+
+      if (mailRes.smtpError) {
+        res.status(502).json({
+          error: `Unable to send password reset email via SMTP: ${mailRes.smtpError}`,
+          code: 'mail/smtp-failed',
+        });
+        return;
+      }
 
       res.json({
         ok: true,

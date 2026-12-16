@@ -88,7 +88,9 @@ export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [sessionUser, setSessionUser] = useState<SessionUser | null>(null);
   const [emailVerified, setEmailVerified] = useState(false);
+  const [smtpConfigured, setSmtpConfigured] = useState(false);
   const [previewActivationUrl, setPreviewActivationUrl] = useState<string | undefined>(undefined);
+  const [activationSmtpError, setActivationSmtpError] = useState('');
   const [resetToken, setResetToken] = useState('');
   const [dbOfflineWarning, setDbOfflineWarning] = useState(false);
   const [activationNotice, setActivationNotice] = useState('');
@@ -250,6 +252,7 @@ export default function App() {
         const health = await checkServerHealth();
         if (active) {
           setDbOfflineWarning(!health.dbConnected);
+          setSmtpConfigured(Boolean(health.smtpConfigured));
         }
       } catch {
         // Ignore transient health check failure on startup
@@ -328,12 +331,17 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [sessionUser, emailVerified]);
 
-  const handleAuthSuccess = (user: SessionUser, nextPreviewUrl?: string) => {
+  const handleAuthSuccess = (
+    user: SessionUser,
+    nextPreviewUrl?: string,
+    smtpError?: string,
+  ) => {
     setAuthError('');
     setActivationNotice('');
     setSessionUser(user);
     setEmailVerified(user.emailVerified);
     setPreviewActivationUrl(nextPreviewUrl);
+    setActivationSmtpError(smtpError || '');
 
     if (user.emailVerified) {
       void loadWorkspaceData(user, {
@@ -349,6 +357,7 @@ export default function App() {
     setSessionUser(res.user);
     setEmailVerified(true);
     setPreviewActivationUrl(undefined);
+    setActivationSmtpError('');
     setActivationNotice('Your email is confirmed. Welcome to iJobConnect.');
     await loadWorkspaceData(res.user, {
       redirectToDashboardOnReady: true,
@@ -370,9 +379,15 @@ export default function App() {
     return verified;
   };
 
-  const handleResendVerification = async (): Promise<{ previewActivationUrl?: string }> => {
+  const handleResendVerification = async (): Promise<{
+    sentViaSmtp?: boolean;
+    previewActivationUrl?: string;
+  }> => {
     const res = await resendVerificationEmail();
-    if (res.previewActivationUrl) {
+    setActivationSmtpError('');
+    if (res.sentViaSmtp) {
+      setPreviewActivationUrl(undefined);
+    } else if (res.previewActivationUrl) {
       setPreviewActivationUrl(res.previewActivationUrl);
     }
     return res;
@@ -383,6 +398,7 @@ export default function App() {
     setSessionUser(null);
     setEmailVerified(false);
     setPreviewActivationUrl(undefined);
+    setActivationSmtpError('');
     setLoginSuccessNotice('');
     setProfileReminderDismissed(false);
     setAccount(null);
@@ -412,7 +428,9 @@ export default function App() {
         <EmailActivationGate
           email={sessionUser.email || ''}
           lang={lang}
+          smtpConfigured={smtpConfigured}
           previewActivationUrl={previewActivationUrl}
+          initialSmtpError={activationSmtpError}
           onActivateWithToken={handleActivateWithToken}
           onCheckVerified={handleCheckEmailVerified}
           onResendEmail={handleResendVerification}

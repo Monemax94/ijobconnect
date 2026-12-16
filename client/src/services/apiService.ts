@@ -118,12 +118,14 @@ export async function registerUser(input: {
   user: SessionUser;
   sentViaSmtp: boolean;
   previewActivationUrl?: string;
+  smtpError?: string;
 }> {
   const res = await apiFetch<{
     token: string;
     user: SessionUser;
     sentViaSmtp: boolean;
     previewActivationUrl?: string;
+    smtpError?: string;
   }>('/api/auth/register', {
     method: 'POST',
     body: JSON.stringify(input),
