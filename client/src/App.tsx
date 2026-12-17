@@ -403,9 +403,10 @@ export default function App() {
   const handleResendVerification = async (): Promise<{
     sentViaSmtp?: boolean;
     previewActivationUrl?: string;
+    smtpError?: string;
   }> => {
     const res = await resendVerificationEmail();
-    setActivationSmtpError('');
+    setActivationSmtpError(res.smtpError || '');
     if (res.sentViaSmtp) {
       setPreviewActivationUrl(undefined);
     } else if (res.previewActivationUrl) {

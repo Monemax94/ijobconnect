@@ -766,7 +766,7 @@ interface EmailActivationGateProps {
   initialSmtpError?: string;
   onActivateWithToken: (token: string) => Promise<void>;
   onCheckVerified: () => Promise<boolean>;
-  onResendEmail: () => Promise<{ sentViaSmtp?: boolean; previewActivationUrl?: string }>;
+  onResendEmail: () => Promise<{ sentViaSmtp?: boolean; previewActivationUrl?: string; smtpError?: string }>;
   onSignOut: () => Promise<void>;
 }
 
@@ -792,7 +792,7 @@ export const EmailActivationGate: React.FC<EmailActivationGateProps> = ({
     initialSmtpError
       ? {
           tone: 'error',
-          text: `We could not deliver the activation email via SMTP (${initialSmtpError}). Check your SMTP credentials in .env and tap "Resend link".`,
+          text: `Could not deliver the activation email (${initialSmtpError}).`,
         }
       : null,
   );
@@ -830,15 +830,27 @@ export const EmailActivationGate: React.FC<EmailActivationGateProps> = ({
       const res = await onResendEmail();
       if (res.sentViaSmtp) {
         setPreviewUrl('');
+        setStatusMessage({
+          tone: 'success',
+          text: `Activation email sent to ${email}. Check your inbox and spam folder.`,
+        });
       } else if (res.previewActivationUrl) {
         setPreviewUrl(res.previewActivationUrl);
+        setStatusMessage({
+          tone: 'success',
+          text: 'Local mode: email delivery is not configured, so a fresh activation link was generated below and logged in your server terminal.',
+        });
+      } else if (res.smtpError) {
+        setStatusMessage({
+          tone: 'error',
+          text: `Could not deliver the activation email (${res.smtpError}).`,
+        });
+      } else {
+        setStatusMessage({
+          tone: 'warning',
+          text: 'Email delivery is not configured on the server yet. Contact the administrator.',
+        });
       }
-      setStatusMessage({
-        tone: 'success',
-        text: res.previewActivationUrl
-          ? 'Local mode: SMTP is not configured, so a fresh activation link was generated below and logged in your server terminal.'
-          : `Activation email sent to ${email}. Check your inbox and spam folder.`,
-      });
     } catch (err) {
       setStatusMessage({
         tone: 'error',

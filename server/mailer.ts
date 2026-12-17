@@ -15,12 +15,43 @@ export interface ResolvedSmtpConfig {
   from: string;
 }
 
+export type EmailDeliveryMode = 'brevo' | 'resend' | 'sendgrid' | 'smtp' | 'none';
+
 function firstNonEmpty(...values: Array<string | undefined>): string {
   for (const val of values) {
     const trimmed = val?.trim();
     if (trimmed) return trimmed;
   }
   return '';
+}
+
+function getSenderAddress(fallbackUser = ''): string {
+  return firstNonEmpty(
+    process.env.SMTP_FROM,
+    process.env.FROM_EMAIL,
+    process.env.MAIL_FROM,
+    process.env.EMAIL_FROM,
+    fallbackUser,
+  );
+}
+
+function parseFromHeader(rawFrom: string): { name: string; email: string } {
+  const match = rawFrom.match(/^(.+?)\s*<([^>]+)>$/);
+  if (match) {
+    return {
+      name: match[1].trim().replace(/^["']|["']$/g, '') || 'iJobConnect',
+      email: match[2].trim(),
+    };
+  }
+  return { name: 'iJobConnect', email: rawFrom.trim() };
+}
+
+export function getEmailDeliveryMode(): EmailDeliveryMode {
+  if (firstNonEmpty(process.env.BREVO_API_KEY, process.env.SENDINBLUE_API_KEY)) return 'brevo';
+  if (firstNonEmpty(process.env.RESEND_API_KEY)) return 'resend';
+  if (firstNonEmpty(process.env.SENDGRID_API_KEY)) return 'sendgrid';
+  if (resolveSmtpConfig()) return 'smtp';
+  return 'none';
 }
 
 export function resolveSmtpConfig(): ResolvedSmtpConfig | null {
@@ -47,25 +78,23 @@ export function resolveSmtpConfig(): ResolvedSmtpConfig | null {
   const port = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 587;
 
   const rawSecure = firstNonEmpty(process.env.SMTP_SECURE, process.env.MAIL_SECURE).toLowerCase();
-  const secure =
+  let secure =
     rawSecure === 'true' || rawSecure === '1'
       ? true
       : rawSecure === 'false' || rawSecure === '0'
         ? false
         : port === 465;
 
-  const from = firstNonEmpty(
-    process.env.SMTP_FROM,
-    process.env.FROM_EMAIL,
-    process.env.MAIL_FROM,
-    user,
-  );
+  // Guard against mismatched port/TLS flags that hang connections until timeout
+  if (port === 465) secure = true;
+  if (port === 587 && rawSecure === 'true') secure = false;
 
+  const from = getSenderAddress(user);
   return { host, port, secure, user, pass, from };
 }
 
 export function hasSmtpConfigured(): boolean {
-  return resolveSmtpConfig() !== null;
+  return getEmailDeliveryMode() !== 'none';
 }
 
 function createTransporter(cfg: ResolvedSmtpConfig) {
@@ -77,27 +106,47 @@ function createTransporter(cfg: ResolvedSmtpConfig) {
       user: cfg.user,
       pass: cfg.pass,
     },
-    connectionTimeout: 10000,
-    greetingTimeout: 10000,
-    socketTimeout: 15000,
-  });
+    family: 4,
+    connectionTimeout: 8000,
+    greetingTimeout: 8000,
+    socketTimeout: 12000,
+  } as Parameters<typeof nodemailer.createTransport>[0]);
 }
 
 export async function verifySmtpConnection(): Promise<{ ok: boolean; error?: string }> {
+  const mode = getEmailDeliveryMode();
+  if (mode === 'brevo' || mode === 'resend' || mode === 'sendgrid') {
+    const sender = getSenderAddress();
+    if (!sender) {
+      return { ok: false, error: 'Set SMTP_FROM (or FROM_EMAIL) with your verified sender address.' };
+    }
+    return { ok: true };
+  }
+
   const cfg = resolveSmtpConfig();
   if (!cfg) {
-    return { ok: false, error: 'SMTP credentials are not configured.' };
+    return { ok: false, error: 'Email delivery is not configured.' };
   }
   try {
     const transporter = createTransporter(cfg);
     await transporter.verify();
     return { ok: true };
   } catch (err) {
+    const rawMsg = err instanceof Error ? err.message : 'Unable to verify SMTP server connection.';
     return {
       ok: false,
-      error: err instanceof Error ? err.message : 'Unable to verify SMTP server connection.',
+      error: formatSmtpFailureMessage(rawMsg),
     };
   }
+}
+
+function formatSmtpFailureMessage(rawMsg: string): string {
+  const isRender = Boolean(process.env.RENDER || process.env.RENDER_EXTERNAL_URL);
+  const lower = rawMsg.toLowerCase();
+  if (isRender && (lower.includes('timeout') || lower.includes('etimedout'))) {
+    return 'Render Free Tier blocks outbound SMTP ports (25, 465, 587). Add BREVO_API_KEY (or RESEND_API_KEY / SENDGRID_API_KEY) + SMTP_FROM in Render Environment to send emails over HTTPS.';
+  }
+  return rawMsg;
 }
 
 function getBaseAppUrl(requestOrigin?: string): string {
@@ -115,6 +164,106 @@ function getBaseAppUrl(requestOrigin?: string): string {
   return 'http://localhost:3000';
 }
 
+async function sendViaHttpsApi(
+  mode: 'brevo' | 'resend' | 'sendgrid',
+  opts: { to: string; subject: string; text: string; html: string },
+): Promise<MailDeliveryResult> {
+  const rawFrom = getSenderAddress(process.env.SMTP_USER || process.env.ADMIN_EMAIL || '');
+  if (!rawFrom) {
+    return {
+      sentViaSmtp: false,
+      smtpError: 'Missing sender email: set SMTP_FROM (or FROM_EMAIL) to your verified sender email.',
+    };
+  }
+  const sender = parseFromHeader(rawFrom);
+
+  try {
+    if (mode === 'brevo') {
+      const apiKey = firstNonEmpty(process.env.BREVO_API_KEY, process.env.SENDINBLUE_API_KEY);
+      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'api-key': apiKey,
+        },
+        body: JSON.stringify({
+          sender: { name: sender.name, email: sender.email },
+          to: [{ email: opts.to }],
+          subject: opts.subject,
+          htmlContent: opts.html,
+          textContent: opts.text,
+        }),
+      });
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => '');
+        return {
+          sentViaSmtp: false,
+          smtpError: `Brevo email API failed (${res.status}): ${errBody.slice(0, 180) || res.statusText}`,
+        };
+      }
+      return { sentViaSmtp: true };
+    }
+
+    if (mode === 'resend') {
+      const apiKey = firstNonEmpty(process.env.RESEND_API_KEY);
+      const fromHeader = rawFrom.includes('<') ? rawFrom : `${sender.name} <${sender.email}>`;
+      const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          from: fromHeader,
+          to: [opts.to],
+          subject: opts.subject,
+          html: opts.html,
+          text: opts.text,
+        }),
+      });
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => '');
+        return {
+          sentViaSmtp: false,
+          smtpError: `Resend email API failed (${res.status}): ${errBody.slice(0, 180) || res.statusText}`,
+        };
+      }
+      return { sentViaSmtp: true };
+    }
+
+    const sgKey = firstNonEmpty(process.env.SENDGRID_API_KEY);
+    const res = await fetch('https://api.sendgrid.com/v3/mail/send', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${sgKey}`,
+      },
+      body: JSON.stringify({
+        personalizations: [{ to: [{ email: opts.to }] }],
+        from: { email: sender.email, name: sender.name },
+        subject: opts.subject,
+        content: [
+          { type: 'text/plain', value: opts.text },
+          { type: 'text/html', value: opts.html },
+        ],
+      }),
+    });
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => '');
+      return {
+        sentViaSmtp: false,
+        smtpError: `SendGrid email API failed (${res.status}): ${errBody.slice(0, 180) || res.statusText}`,
+      };
+    }
+    return { sentViaSmtp: true };
+  } catch (err) {
+    return {
+      sentViaSmtp: false,
+      smtpError: err instanceof Error ? err.message : 'HTTPS email API request failed.',
+    };
+  }
+}
+
 async function sendEmailOrLog(opts: {
   to: string;
   subject: string;
@@ -122,6 +271,15 @@ async function sendEmailOrLog(opts: {
   html: string;
   actionLink: string;
 }): Promise<MailDeliveryResult> {
+  const mode = getEmailDeliveryMode();
+  if (mode === 'brevo' || mode === 'resend' || mode === 'sendgrid') {
+    const apiRes = await sendViaHttpsApi(mode, opts);
+    if (!apiRes.sentViaSmtp && apiRes.smtpError) {
+      console.error(`[iJobConnect Mailer - ${mode.toUpperCase()} Error]`, apiRes.smtpError);
+    }
+    return apiRes;
+  }
+
   const cfg = resolveSmtpConfig();
   if (!cfg) {
     console.log(`\n[iJobConnect Mailer - Local Mode]`);
@@ -148,11 +306,12 @@ async function sendEmailOrLog(opts: {
     });
     return { sentViaSmtp: true };
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'SMTP delivery failed.';
-    console.error('[iJobConnect Mailer - SMTP Error]', message);
+    const rawMsg = err instanceof Error ? err.message : 'SMTP delivery failed.';
+    const formattedMsg = formatSmtpFailureMessage(rawMsg);
+    console.error('[iJobConnect Mailer - SMTP Error]', formattedMsg);
     return {
       sentViaSmtp: false,
-      smtpError: message,
+      smtpError: formattedMsg,
     };
   }
 }

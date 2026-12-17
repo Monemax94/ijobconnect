@@ -171,6 +171,7 @@ export async function resendVerificationEmail(): Promise<{
   alreadyVerified?: boolean;
   sentViaSmtp?: boolean;
   previewActivationUrl?: string;
+  smtpError?: string;
 }> {
   return apiFetch('/api/auth/resend-verification', { method: 'POST' });
 }

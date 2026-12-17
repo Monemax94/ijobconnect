@@ -23,6 +23,12 @@ services:
         sync: false
       - key: CLOUDINARY_FOLDER
         value: ijobconnect
+      - key: BREVO_API_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: SENDGRID_API_KEY
+        sync: false
       - key: SMTP_HOST
         sync: false
       - key: SMTP_PORT

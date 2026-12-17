@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isCloudinaryConfigured, syncStaticAssetsToCloudinary } from './cloudinary.ts';
 import { connectMongo } from './db.ts';
-import { hasSmtpConfigured, resolveSmtpConfig, verifySmtpConnection } from './mailer.ts';
+import { getEmailDeliveryMode, hasSmtpConfigured, resolveSmtpConfig, verifySmtpConnection } from './mailer.ts';
 import { createApiRouter } from './routes.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -88,23 +88,33 @@ async function startServer() {
   // Connect to MongoDB (gracefully logs a warning if local mongod is offline)
   await connectMongo();
 
-  const smtpCfg = resolveSmtpConfig();
-  if (hasSmtpConfigured() && smtpCfg) {
-    void verifySmtpConnection()
-      .then((res) => {
-        if (res.ok) {
-          console.log(`[Mailer] SMTP ready (${smtpCfg.host}:${smtpCfg.port}, from: ${smtpCfg.from})`);
-        } else {
-          console.warn(
-            `[Mailer] SMTP configured (${smtpCfg.host}:${smtpCfg.port}) but verification failed: ${res.error}`,
-          );
-        }
-      })
-      .catch((err) => {
-        console.warn('[Mailer] SMTP verification warning:', err instanceof Error ? err.message : err);
-      });
+  const mailMode = getEmailDeliveryMode();
+  if (mailMode === 'brevo' || mailMode === 'resend' || mailMode === 'sendgrid') {
+    const check = await verifySmtpConnection();
+    if (check.ok) {
+      console.log(`[Mailer] Email delivery ready via HTTPS API (${mailMode})`);
+    } else {
+      console.warn(`[Mailer] Email delivery (${mailMode}) warning: ${check.error}`);
+    }
   } else {
-    console.log('[Mailer] SMTP not configured — activation and reset links will print in terminal.');
+    const smtpCfg = resolveSmtpConfig();
+    if (hasSmtpConfigured() && smtpCfg) {
+      void verifySmtpConnection()
+        .then((res) => {
+          if (res.ok) {
+            console.log(`[Mailer] SMTP ready (${smtpCfg.host}:${smtpCfg.port}, from: ${smtpCfg.from})`);
+          } else {
+            console.warn(
+              `[Mailer] SMTP configured (${smtpCfg.host}:${smtpCfg.port}) but verification failed: ${res.error}`,
+            );
+          }
+        })
+        .catch((err) => {
+          console.warn('[Mailer] SMTP verification warning:', err instanceof Error ? err.message : err);
+        });
+    } else {
+      console.log('[Mailer] Email provider not configured — activation and reset links will print in terminal.');
+    }
   }
 
   if (isCloudinaryConfigured()) {
