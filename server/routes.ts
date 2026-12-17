@@ -621,7 +621,7 @@ export function createApiRouter() {
       const updated = await UserModel.findOneAndUpdate(
         { uid: authUser.uid },
         { $set: updateSet },
-        { new: true },
+        { returnDocument: 'after' },
       ).lean();
 
       if (wasNew) {
@@ -848,7 +848,7 @@ export function createApiRouter() {
             isSynthetic: false,
           },
         },
-        { upsert: true, new: true },
+        { upsert: true, returnDocument: 'after' },
       ).lean();
 
       await logEvaluationEvent(authUser.uid, 'profile_saved', { detail: `${skills.length} skills` });
@@ -1198,7 +1198,7 @@ export function createApiRouter() {
             isSynthetic: false,
           },
         },
-        { upsert: true, new: true },
+        { upsert: true, returnDocument: 'after' },
       );
 
       if (decision === 'accepted') {
