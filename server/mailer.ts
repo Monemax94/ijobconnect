@@ -101,7 +101,11 @@ export async function verifySmtpConnection(): Promise<{ ok: boolean; error?: str
 }
 
 function getBaseAppUrl(requestOrigin?: string): string {
-  const configured = process.env.CLIENT_URL?.trim() || process.env.APP_URL?.trim();
+  const configured = firstNonEmpty(
+    process.env.CLIENT_URL,
+    process.env.APP_URL,
+    process.env.RENDER_EXTERNAL_URL,
+  );
   if (configured && configured !== 'MY_APP_URL') {
     return configured.replace(/\/+$/, '');
   }

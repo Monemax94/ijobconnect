@@ -50,3 +50,19 @@ iJobConnect/
 - `npm run dev` — starts `server.ts` serving both Express `/api/*` and Vite middleware on port `3000`
 - `npm run build` — builds `client/` into `dist/`
 - `npm start` — serves the built app and `/api/*` via `node server.ts`
+
+## Deploying on Render (Free Tier)
+
+1. Push this repository to GitHub (`.gitignore` excludes `.env*` and `node_modules/`).
+2. In [Render](https://render.com), either:
+   - **Blueprint (Recommended)**: Click **New + -> Blueprint**, select your repo (reads `render.yaml`), or
+   - **Web Service**: Click **New + -> Web Service**, choose **Node** runtime, **Free** plan, Build Command `npm install --include=dev && npm run build`, Start Command `npm start`, Health Check Path `/api/health`.
+3. Add required Environment Variables in Render:
+   - `NODE_ENV=production`
+   - `JWT_SECRET` (auto-generated via `render.yaml`, or any 32+ char random string)
+   - `MONGODB_URI` (MongoDB Atlas M0 free-tier connection string; allow `0.0.0.0/0` in Atlas Network Access for Render)
+   - `ADMIN_EMAIL` (admin account email)
+   - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `CLOUDINARY_FOLDER=ijobconnect` (required for persistent profile photos & ID documents since Render free disk is ephemeral)
+   - `SMTP_HOST`, `SMTP_PORT=587`, `SMTP_SECURE=false`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` (for email activation & password reset)
+4. Render injects `RENDER_EXTERNAL_URL` automatically for CORS and email activation links (you may also set `APP_URL` / `CLIENT_URL` if using a custom domain).
+

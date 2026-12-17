@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
-import { isDbConnected } from './db.ts';
+import { ensureDbConnection, isDbConnected } from './db.ts';
 import { UserModel } from './models.ts';
 
 const EPHEMERAL_SECRET = crypto.randomBytes(32).toString('hex');
@@ -153,7 +153,10 @@ export function isAdminUser(user: Pick<AuthedUserRecord, 'email' | 'role'>): boo
   return user.email.toLowerCase() === getAdminEmail() || user.role === 'admin';
 }
 
-export function requireDb(_req: Request, res: Response, next: NextFunction): void {
+export async function requireDb(_req: Request, res: Response, next: NextFunction): Promise<void> {
+  if (!isDbConnected()) {
+    await ensureDbConnection();
+  }
   if (!isDbConnected()) {
     res.status(503).json({
       error:

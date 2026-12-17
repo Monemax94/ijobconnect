@@ -4,6 +4,8 @@ import mongoose from 'mongoose';
 const DEFAULT_MONGODB_URI = 'mongodb://127.0.0.1:27017/ijobconnect';
 
 let lastDbError = '';
+let lastReconnectAttemptAt = 0;
+let listenersAttached = false;
 
 export function getMongoUri(): string {
   const configured = process.env.MONGODB_URI?.trim();
@@ -32,13 +34,16 @@ export async function connectMongo(): Promise<boolean> {
   mongoose.set('strictQuery', true);
   mongoose.set('bufferCommands', false);
 
-  mongoose.connection.on('connected', () => {
-    lastDbError = '';
-  });
+  if (!listenersAttached) {
+    listenersAttached = true;
+    mongoose.connection.on('connected', () => {
+      lastDbError = '';
+    });
 
-  mongoose.connection.on('error', (err) => {
-    lastDbError = err instanceof Error ? err.message : String(err);
-  });
+    mongoose.connection.on('error', (err) => {
+      lastDbError = err instanceof Error ? err.message : String(err);
+    });
+  }
 
   try {
     await mongoose.connect(uri, connectOptions);
@@ -71,4 +76,15 @@ export async function connectMongo(): Promise<boolean> {
     );
     return false;
   }
+}
+
+export async function ensureDbConnection(): Promise<boolean> {
+  if (mongoose.connection.readyState === 1) return true;
+  if (!process.env.MONGODB_URI?.trim()) return false;
+  const now = Date.now();
+  if (now - lastReconnectAttemptAt < 15000) {
+    return isDbConnected();
+  }
+  lastReconnectAttemptAt = now;
+  return connectMongo();
 }

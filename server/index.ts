@@ -38,7 +38,7 @@ function buildAllowedCorsOrigins(): Set<string> {
     'http://localhost:5173',
     'http://127.0.0.1:5173',
   ]);
-  for (const raw of [process.env.CLIENT_URL, process.env.APP_URL]) {
+  for (const raw of [process.env.CLIENT_URL, process.env.APP_URL, process.env.RENDER_EXTERNAL_URL]) {
     const val = raw?.trim();
     if (!val || val === 'MY_APP_URL') continue;
     try {
@@ -78,6 +78,12 @@ async function startServer() {
     }
     next();
   });
+
+  if (isProduction && (!process.env.JWT_SECRET || process.env.JWT_SECRET.trim().length < 16)) {
+    console.warn(
+      '[Auth] JWT_SECRET is not set (or < 16 chars) in production. Sessions will reset on instance restart.',
+    );
+  }
 
   // Connect to MongoDB (gracefully logs a warning if local mongod is offline)
   await connectMongo();
@@ -155,14 +161,24 @@ async function startServer() {
   } else if (isProduction) {
     const clientDistDir = path.resolve(ROOT_DIR, 'client/dist');
     const rootDistDir = path.resolve(ROOT_DIR, 'dist');
-    const distDir = fs.existsSync(clientDistDir) ? clientDistDir : rootDistDir;
-    if (fs.existsSync(distDir)) {
-      app.use(express.static(distDir));
+    const distDir = fs.existsSync(path.join(clientDistDir, 'index.html')) ? clientDistDir : rootDistDir;
+    if (fs.existsSync(path.join(distDir, 'index.html'))) {
+      app.use(
+        express.static(distDir, {
+          maxAge: '7d',
+          setHeaders: (res, filePath) => {
+            if (filePath.endsWith('index.html')) {
+              res.setHeader('Cache-Control', 'no-cache');
+            }
+          },
+        }),
+      );
       app.get('*', (_req, res) => {
+        res.setHeader('Cache-Control', 'no-cache');
         res.sendFile(path.join(distDir, 'index.html'));
       });
     } else {
-      console.warn('[Server] Built client dist/ directory not found. Run "npm run build" inside client/ first.');
+      console.warn('[Server] Built dist/index.html not found. Run "npm run build" first.');
     }
   } else {
     app.get('/', (_req, res) => {
@@ -175,8 +191,9 @@ async function startServer() {
   }
 
   app.listen(port, '0.0.0.0', () => {
+    const publicUrl = process.env.RENDER_EXTERNAL_URL?.trim() || `http://localhost:${port}`;
     console.log(
-      `iJobConnect ${isUnified ? 'full-stack' : 'backend'} server running on http://localhost:${port}`,
+      `iJobConnect ${isUnified ? 'full-stack' : 'backend'} server running on ${publicUrl} (port ${port})`,
     );
   });
 }
