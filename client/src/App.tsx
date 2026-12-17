@@ -94,6 +94,7 @@ export default function App() {
   const [activationSmtpError, setActivationSmtpError] = useState('');
   const [resetToken, setResetToken] = useState('');
   const [dbOfflineWarning, setDbOfflineWarning] = useState(false);
+  const [dbOfflineError, setDbOfflineError] = useState('');
   const [activationNotice, setActivationNotice] = useState('');
   const [prefillSignInEmail, setPrefillSignInEmail] = useState('');
   const [loginSuccessNotice, setLoginSuccessNotice] = useState('');
@@ -254,6 +255,7 @@ export default function App() {
         const health = await checkServerHealth();
         if (active) {
           setDbOfflineWarning(!health.dbConnected);
+          setDbOfflineError(health.dbConnected ? '' : health.dbError || '');
           setSmtpConfigured(Boolean(health.smtpConfigured));
         }
       } catch {
@@ -1183,7 +1185,13 @@ export default function App() {
           {dbOfflineWarning && (
             <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-3 w-full">
               <Alert tone="warning" title="Database offline">
-                Set <span className="font-bold">MONGODB_URI</span> to enable sign-in and live data persistence.
+                {dbOfflineError ? (
+                  <span>{dbOfflineError}</span>
+                ) : (
+                  <span>
+                    Set <span className="font-bold">MONGODB_URI</span> to enable sign-in and live data persistence.
+                  </span>
+                )}
               </Alert>
             </div>
           )}

@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
-import { ensureDbConnection, isDbConnected } from './db.ts';
+import { ensureDbConnection, getLastDbError, hasConfiguredMongoUri, isDbConnected } from './db.ts';
 import { UserModel } from './models.ts';
 
 const EPHEMERAL_SECRET = crypto.randomBytes(32).toString('hex');
@@ -158,9 +158,15 @@ export async function requireDb(_req: Request, res: Response, next: NextFunction
     await ensureDbConnection();
   }
   if (!isDbConnected()) {
+    const dbErr = getLastDbError();
+    const hasUri = hasConfiguredMongoUri();
+    const message = hasUri
+      ? dbErr || 'Unable to connect to the configured MONGODB_URI cluster. Verify credentials and Atlas Network Access (0.0.0.0/0).'
+      : process.env.NODE_ENV === 'production'
+        ? 'MONGODB_URI environment variable is not configured. Set it to your MongoDB Atlas connection string.'
+        : 'MongoDB is not connected. Start your local MongoDB service (mongodb://127.0.0.1:27017/ijobconnect) or configure MONGODB_URI.';
     res.status(503).json({
-      error:
-        'MongoDB is not connected. Start your local MongoDB service (mongodb://127.0.0.1:27017/ijobconnect) or configure MONGODB_URI.',
+      error: message,
       code: 'db/unavailable',
     });
     return;
