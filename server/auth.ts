@@ -9,6 +9,18 @@ export function getAdminEmail(): string {
   return (process.env.ADMIN_EMAIL || 'mondayodoh94@gmail.com').trim().toLowerCase();
 }
 
+export function isEmailVerificationRequired(): boolean {
+  const autoActivate = process.env.AUTO_ACTIVATE_ACCOUNTS?.trim().toLowerCase();
+  if (autoActivate === 'true' || autoActivate === '1' || autoActivate === 'yes') {
+    return false;
+  }
+  const flag = process.env.REQUIRE_EMAIL_VERIFICATION?.trim().toLowerCase();
+  if (flag === 'false' || flag === '0' || flag === 'no') {
+    return false;
+  }
+  return true;
+}
+
 function getJwtSecret(): string {
   const configured = process.env.JWT_SECRET?.trim();
   return configured && configured.length >= 16 ? configured : EPHEMERAL_SECRET;
@@ -255,7 +267,7 @@ export function requireVerified(req: AuthedRequest, res: Response, next: NextFun
     res.status(401).json({ error: 'Authentication required.', code: 'auth/unauthorized' });
     return;
   }
-  if (!req.authUser.emailVerified) {
+  if (!req.authUser.emailVerified && isEmailVerificationRequired()) {
     res.status(403).json({
       error: 'Please activate your email address before continuing.',
       code: 'auth/email-not-verified',

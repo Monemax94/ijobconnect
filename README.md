@@ -63,6 +63,7 @@ iJobConnect/
    - `MONGODB_URI` (MongoDB Atlas M0 free-tier connection string; allow `0.0.0.0/0` in Atlas Network Access for Render)
    - `ADMIN_EMAIL` (admin account email)
    - `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `CLOUDINARY_FOLDER=ijobconnect` (required for persistent profile photos & ID documents since Render free disk is ephemeral)
-   - **Email delivery (HTTPS API required on Render Free Tier)**: Render Free Tier blocks outbound SMTP ports `25`, `465`, and `587`. Set `BREVO_API_KEY` (free 300 emails/day, works with any verified Gmail sender) or `RESEND_API_KEY` / `SENDGRID_API_KEY`, plus `SMTP_FROM` set to your verified sender email. (Standard `SMTP_HOST`/`SMTP_USER`/`SMTP_PASS` works for local dev or paid Render tiers.)
+   - **Account activation mode (`REQUIRE_EMAIL_VERIFICATION`)**: Set `REQUIRE_EMAIL_VERIFICATION=false` in Render Environment on Free Tier so new accounts activate immediately without an email-pending step. When moving to a paid Render plan for full launch (or after adding `BREVO_API_KEY`), switch `REQUIRE_EMAIL_VERIFICATION=true` to require email confirmation links.
+   - **Email delivery**: Render Free Tier blocks outbound SMTP ports `25`, `465`, and `587`. For free tier emails, set `BREVO_API_KEY` (or `RESEND_API_KEY` / `SENDGRID_API_KEY`) plus `SMTP_FROM`. On a paid Render plan, standard `SMTP_HOST`/`SMTP_PORT`/`SMTP_USER`/`SMTP_PASS`/`SMTP_FROM` works out of the box.
 4. Render injects `RENDER_EXTERNAL_URL` automatically for CORS and email activation links (you may also set `APP_URL` / `CLIENT_URL` if using a custom domain).
 

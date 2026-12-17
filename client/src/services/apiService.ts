@@ -469,6 +469,12 @@ export async function adminVerifyUser(
   });
 }
 
+export async function adminActivateUser(targetUser: UserAccount): Promise<void> {
+  await apiFetch(`/api/admin/users/${encodeURIComponent(targetUser.uid)}/activate`, {
+    method: 'POST',
+  });
+}
+
 export async function adminSuspendUser(
   targetUser: UserAccount,
   suspended: boolean,

@@ -5,6 +5,7 @@ import {
   hashOpaqueToken,
   hashPassword,
   isAdminUser,
+  isEmailVerificationRequired,
   requireAdmin,
   requireAuth,
   requireDb,
@@ -124,6 +125,7 @@ function toUserAccountDto(user: Record<string, unknown>) {
     uid: String(user.uid || ''),
     name: String(user.name || ''),
     email: String(user.email || ''),
+    emailVerified: Boolean(user.emailVerified),
     phone: user.phone ? String(user.phone) : '',
     role: (user.role as 'job-seeker' | 'employer' | 'admin') || 'job-seeker',
     businessType: user.businessType ? String(user.businessType) : '',
@@ -227,6 +229,7 @@ export function createApiRouter() {
       dbError: dbConnected ? '' : getLastDbError(),
       smtpConfigured: hasSmtpConfigured(),
       cloudinaryConfigured: isCloudinaryConfigured(),
+      emailVerificationRequired: isEmailVerificationRequired(),
     });
   });
 
@@ -278,6 +281,7 @@ export function createApiRouter() {
 
       const uid = makeDocId('usr');
       const passwordHash = await hashPassword(password);
+      const emailCheckRequired = isEmailVerificationRequired();
       const { raw: rawActivationToken, hash: activationTokenHash } = generateOpaqueToken();
       const isAdmin = email === getAdminEmail();
       const safeRole: 'job-seeker' | 'employer' | 'admin' = isAdmin
@@ -292,9 +296,13 @@ export function createApiRouter() {
         name,
         email,
         passwordHash,
-        emailVerified: false,
-        activationTokenHash,
-        activationTokenExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        emailVerified: !emailCheckRequired,
+        ...(emailCheckRequired
+          ? {
+              activationTokenHash,
+              activationTokenExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+            }
+          : {}),
         hasOnboarded,
         phone,
         role: safeRole,
@@ -311,12 +319,14 @@ export function createApiRouter() {
         await logEvaluationEvent(uid, 'user_registered', { detail: safeRole });
       }
 
-      const mailRes = await sendActivationEmail({
-        to: email,
-        name,
-        rawToken: rawActivationToken,
-        origin: getRequestOrigin(req),
-      });
+      const mailRes = emailCheckRequired
+        ? await sendActivationEmail({
+            to: email,
+            name,
+            rawToken: rawActivationToken,
+            origin: getRequestOrigin(req),
+          })
+        : { sentViaSmtp: false };
 
       const token = signAuthToken(uid, email);
       res.status(201).json({
@@ -385,6 +395,14 @@ export function createApiRouter() {
         consentAccepted: Boolean(user.consentAccepted),
       });
 
+      const effectiveEmailVerified = Boolean(user.emailVerified) || !isEmailVerificationRequired();
+      if (effectiveEmailVerified && !user.emailVerified) {
+        await UserModel.updateOne(
+          { uid: String(user.uid) },
+          { $set: { emailVerified: true }, $unset: { activationTokenHash: 1, activationTokenExpiresAt: 1 } },
+        );
+      }
+
       const token = signAuthToken(String(user.uid), String(user.email));
       res.json({
         token,
@@ -392,11 +410,11 @@ export function createApiRouter() {
           uid: String(user.uid),
           name: String(user.name),
           email: String(user.email),
-          emailVerified: Boolean(user.emailVerified),
+          emailVerified: effectiveEmailVerified,
           hasOnboarded: onboarded,
           role: (user.role as 'job-seeker' | 'employer' | 'admin') || 'job-seeker',
         },
-        account: onboarded ? toUserAccountDto(user as unknown as Record<string, unknown>) : null,
+        account: onboarded ? toUserAccountDto({ ...user, emailVerified: effectiveEmailVerified } as unknown as Record<string, unknown>) : null,
       });
     } catch (err) {
       next(err);
@@ -405,10 +423,14 @@ export function createApiRouter() {
 
   router.get('/auth/me', requireDb, requireAuth, (req: AuthedRequest, res: Response) => {
     const u = req.authUser!;
-    const onboarded = hasCompletedRegistration(u);
+    const effectiveUser: AuthedUserRecord = {
+      ...u,
+      emailVerified: Boolean(u.emailVerified) || !isEmailVerificationRequired(),
+    };
+    const onboarded = hasCompletedRegistration(effectiveUser);
     res.json({
-      user: toSessionUser(u),
-      account: onboarded ? toUserAccountDto(u as unknown as Record<string, unknown>) : null,
+      user: toSessionUser(effectiveUser),
+      account: onboarded ? toUserAccountDto(effectiveUser as unknown as Record<string, unknown>) : null,
     });
   });
 
@@ -2272,6 +2294,51 @@ export function createApiRouter() {
           decision === 'verified'
             ? 'Your iJobConnect verified badge is now active.'
             : reason || 'Please update your verification note and resubmit.',
+        type: 'verification',
+        read: false,
+      });
+
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/admin/users/:uid/activate', requireDb, requireAuth, requireVerified, requireAdmin, async (req: AuthedRequest, res: Response, next) => {
+    try {
+      const authUser = req.authUser!;
+      const targetUid = asString(req.params.uid);
+      if (!targetUid) {
+        res.status(400).json({ error: 'Valid user ID is required.' });
+        return;
+      }
+
+      const targetUser = await UserModel.findOne({ uid: targetUid });
+      if (!targetUser) {
+        res.status(404).json({ error: 'User not found.' });
+        return;
+      }
+
+      targetUser.emailVerified = true;
+      targetUser.activationTokenHash = undefined;
+      targetUser.activationTokenExpiresAt = undefined;
+      await targetUser.save();
+
+      await AuditLogModel.create({
+        id: makeDocId('aud'),
+        adminId: authUser.uid,
+        adminEmail: authUser.email,
+        action: 'activate_account',
+        targetType: 'user',
+        targetId: targetUid,
+      });
+
+      await NotificationModel.create({
+        id: makeDocId('ntf'),
+        userId: targetUid,
+        senderId: authUser.uid,
+        title: 'Account activated',
+        message: 'An administrator has activated your iJobConnect account. You can now sign in and use all features.',
         type: 'verification',
         read: false,
       });

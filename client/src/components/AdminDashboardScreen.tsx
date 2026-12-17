@@ -25,6 +25,7 @@ import type {
   UserAccount,
 } from '../types/ijobconnect';
 import {
+  adminActivateUser,
   adminModerateJob,
   adminSuspendUser,
   adminVerifyUser,
@@ -166,6 +167,20 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ t, a
       await loadData();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to update account standing.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleActivateUser = async (u: UserAccount) => {
+    setBusyId(u.uid);
+    setError('');
+    try {
+      await adminActivateUser(u);
+      pushToast(`${u.name}'s account is now activated`, 'success');
+      await loadData();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to activate account.');
     } finally {
       setBusyId(null);
     }
@@ -573,6 +588,8 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ t, a
                                 </p>
                               )}
                             </div>
+                          ) : u.emailVerified === false ? (
+                            <span className="text-xs font-bold text-[#D97706]">Email pending</span>
                           ) : (
                             <span className="text-xs font-bold text-[#047857]">Active</span>
                           )}
@@ -594,6 +611,17 @@ export const AdminDashboardScreen: React.FC<AdminDashboardScreenProps> = ({ t, a
                             </Button>
                           ) : (
                             <div className="flex flex-wrap items-center gap-2">
+                              {u.emailVerified === false && (
+                                <Button
+                                  variant="primary"
+                                  size="sm"
+                                  loading={busyId === u.uid}
+                                  onClick={() => void handleActivateUser(u)}
+                                >
+                                  <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                                  <span>Activate account</span>
+                                </Button>
+                              )}
                               <TextInput
                                 aria-label={`Suspension reason for ${u.name}`}
                                 placeholder="Misconduct / TOS breach reason"

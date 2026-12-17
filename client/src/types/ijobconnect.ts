@@ -34,6 +34,7 @@ export interface UserAccount {
   uid: string;
   name: string;
   email: string;
+  emailVerified?: boolean;
   phone?: string;
   role: UserRole;
   businessType?: string;
