@@ -486,11 +486,14 @@ export const EmployerJobsScreen: React.FC<EmployerJobsScreenProps> = ({
                 const jobIsTerminal = ['completed', 'cancelled', 'closed', 'expired', 'flagged'].includes(
                   job.status,
                 );
+                const activeWorkerMatches = jobMatches.filter(
+                  (m) => m.status === 'confirmed' || m.status === 'in_progress',
+                );
+                const doneWorkerMatches = activeWorkerMatches.filter((m) => Boolean(m.workerDone));
                 const canConfirmCompletion =
                   !jobIsTerminal &&
-                  (job.status === 'matched' ||
-                    job.status === 'confirmed' ||
-                    jobMatches.some((m) => m.status === 'confirmed' || m.status === 'in_progress'));
+                  activeWorkerMatches.length > 0 &&
+                  doneWorkerMatches.length === activeWorkerMatches.length;
                 const canCancelJob = ['open', 'matched', 'confirmed'].includes(job.status);
 
                 return (
@@ -515,7 +518,7 @@ export const EmployerJobsScreen: React.FC<EmployerJobsScreenProps> = ({
                         </p>
                       </div>
 
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-start gap-2">
                         {!jobIsTerminal && (
                           <Button
                             variant="outline"
@@ -541,24 +544,39 @@ export const EmployerJobsScreen: React.FC<EmployerJobsScreenProps> = ({
                             <span>Refresh matches</span>
                           </Button>
                         )}
-                        {canConfirmCompletion && (
-                          <Button
-                            variant="leaf"
-                            size="sm"
-                            loading={busyId === job.id}
-                            onClick={async () => {
-                              setBusyId(job.id);
-                              try {
-                                await onMarkCompleted(job, jobMatches);
-                                pushToast(`Confirmed completion for "${job.title}"`, 'success');
-                              } finally {
-                                setBusyId(null);
+                        {!jobIsTerminal && (
+                          <div className="flex flex-col items-end gap-1">
+                            <Button
+                              variant="leaf"
+                              size="sm"
+                              disabled={!canConfirmCompletion}
+                              loading={busyId === job.id}
+                              title={
+                                canConfirmCompletion
+                                  ? 'Confirm job completion'
+                                  : 'Active only after the worker clicks Done'
                               }
-                            }}
-                          >
-                            <Check className="w-4 h-4" aria-hidden="true" />
-                            <span>{t('markCompleted')}</span>
-                          </Button>
+                              onClick={async () => {
+                                setBusyId(job.id);
+                                try {
+                                  await onMarkCompleted(job, jobMatches);
+                                  pushToast(`Confirmed completion for "${job.title}"`, 'success');
+                                } finally {
+                                  setBusyId(null);
+                                }
+                              }}
+                            >
+                              <Check className="w-4 h-4" aria-hidden="true" />
+                              <span>{t('markCompleted')}</span>
+                            </Button>
+                            {!canConfirmCompletion && (
+                              <span className="text-[11px] font-medium text-slate-500">
+                                {activeWorkerMatches.length === 0
+                                  ? 'Accept a worker first'
+                                  : `Waiting for worker to click Done (${doneWorkerMatches.length}/${activeWorkerMatches.length})`}
+                              </span>
+                            )}
+                          </div>
                         )}
                         {canCancelJob &&
                           (confirmCancelId === job.id ? (
@@ -777,9 +795,14 @@ export const EmployerJobsScreen: React.FC<EmployerJobsScreenProps> = ({
                                         Waiting for worker to start on site
                                       </span>
                                     )}
-                                    {m.status === 'in_progress' && (
+                                    {m.status === 'in_progress' && !m.workerDone && (
                                       <span className="text-xs font-bold text-[#D97706]">
                                         Working on site
+                                      </span>
+                                    )}
+                                    {m.status === 'in_progress' && m.workerDone && (
+                                      <span className="text-xs font-bold text-[#047857]">
+                                        Worker clicked Done — ready to confirm
                                       </span>
                                     )}
                                     {m.status === 'completed' && !m.workerRating && (

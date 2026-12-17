@@ -358,6 +358,12 @@ export async function startJobOnSite(match: MatchRecord): Promise<void> {
   });
 }
 
+export async function markJobDoneByWorker(match: MatchRecord): Promise<void> {
+  await apiFetch(`/api/matches/${encodeURIComponent(match.id)}/done`, {
+    method: 'POST',
+  });
+}
+
 export async function confirmWorkerForJob(
   match: MatchRecord,
   _job: JobPosting,

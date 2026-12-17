@@ -151,6 +151,8 @@ export interface MatchRecord {
   acceptedAt?: unknown;
   confirmedAt?: unknown;
   startedAt?: unknown;
+  workerDone?: boolean;
+  workerDoneAt?: unknown;
   completedAt?: unknown;
   actionHistory?: MatchActionEntry[];
   workerRating?: number;

@@ -1369,13 +1369,27 @@ export function createApiRouter() {
         return;
       }
 
-      job.status = 'completed';
-      await job.save();
-
       const activeMatches = await MatchModel.find({
         jobId: job.id,
         status: { $in: ['confirmed', 'in_progress'] },
       });
+
+      if (activeMatches.length === 0) {
+        res.status(400).json({
+          error: 'Confirm completion is only active after an assigned worker clicks Done.',
+        });
+        return;
+      }
+
+      if (!activeMatches.every((m) => Boolean(m.workerDone))) {
+        res.status(400).json({
+          error: 'Confirm completion is only active after the worker clicks Done.',
+        });
+        return;
+      }
+
+      job.status = 'completed';
+      await job.save();
 
       const now = new Date();
       await Promise.all(
@@ -1759,6 +1773,75 @@ export function createApiRouter() {
         actorName: match.workerName || authUser.name,
         actorRole: 'job-seeker',
         action: 'worker_started_job',
+        jobId: match.jobId,
+        matchId: match.id,
+        targetUid: match.employerId,
+        isSynthetic: match.isSynthetic,
+      });
+      res.json({ ok: true });
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  router.post('/matches/:id/done', requireDb, requireAuth, requireVerified, async (req: AuthedRequest, res: Response, next) => {
+    try {
+      const authUser = req.authUser!;
+      const match = await MatchModel.findOne({ id: req.params.id });
+      if (!match) {
+        res.status(404).json({ error: 'Match not found.' });
+        return;
+      }
+      if (match.workerId !== authUser.uid) {
+        res.status(403).json({ error: 'Only the assigned worker can mark this job done.' });
+        return;
+      }
+      if (match.status !== 'confirmed' && match.status !== 'in_progress') {
+        res.status(400).json({
+          error: 'You can only mark an active or confirmed job as done.',
+        });
+        return;
+      }
+      if (match.workerDone) {
+        res.json({ ok: true, alreadyDone: true });
+        return;
+      }
+
+      const now = new Date();
+      if (match.status === 'confirmed') {
+        match.status = 'in_progress';
+        match.startedAt = match.startedAt || now;
+      }
+      match.workerDone = true;
+      match.workerDoneAt = now;
+      match.actionHistory.push({
+        action: 'worker_done',
+        actorId: authUser.uid,
+        actorName: match.workerName || authUser.name,
+        actorRole: 'job-seeker',
+        reason: 'Worker marked job as done',
+        createdAt: now,
+      });
+      await match.save();
+
+      if (!match.isSynthetic) {
+        await NotificationModel.create({
+          id: makeDocId('ntf'),
+          userId: match.employerId,
+          senderId: match.workerId,
+          title: `Work marked done: ${match.jobTitle}`,
+          message: `${match.workerName} clicked Done on this job. You can now confirm job completion.`,
+          type: 'started',
+          relatedJobId: match.jobId,
+          read: false,
+        });
+      }
+
+      await recordUserAction({
+        actorUid: authUser.uid,
+        actorName: match.workerName || authUser.name,
+        actorRole: 'job-seeker',
+        action: 'worker_marked_done',
         jobId: match.jobId,
         matchId: match.id,
         targetUid: match.employerId,

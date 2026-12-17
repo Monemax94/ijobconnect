@@ -153,6 +153,8 @@ const matchSchema = new Schema(
     acceptedAt: { type: Date },
     confirmedAt: { type: Date },
     startedAt: { type: Date },
+    workerDone: { type: Boolean, default: false },
+    workerDoneAt: { type: Date },
     completedAt: { type: Date },
     actionHistory: {
       type: [

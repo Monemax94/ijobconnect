@@ -58,6 +58,7 @@ interface DashboardScreenProps {
     reason?: string,
   ) => Promise<void>;
   onStartJob: (match: MatchRecord) => Promise<void>;
+  onMarkDone: (match: MatchRecord) => Promise<void>;
   onConfirmWorker: (match: MatchRecord, job: JobPosting) => Promise<void>;
   onMarkNotificationRead: (notifId: string) => Promise<void>;
 }
@@ -81,6 +82,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
   onNavigate,
   onRespondOffer,
   onStartJob,
+  onMarkDone,
   onConfirmWorker,
   onMarkNotificationRead,
 }) => {
@@ -615,6 +617,22 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                               <Play className="w-3.5 h-3.5" aria-hidden="true" />
                               <span>{t('startJob')}</span>
                             </Button>
+                          ) : m.status === 'in_progress' && !m.workerDone ? (
+                            <Button
+                              size="sm"
+                              variant="leaf"
+                              onClick={async () => {
+                                await onMarkDone(m);
+                                pushToast(`Marked "${m.jobTitle}" as done. Employer notified.`, 'success');
+                              }}
+                            >
+                              <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>{t('markDone')}</span>
+                            </Button>
+                          ) : m.status === 'in_progress' && m.workerDone ? (
+                            <span className="text-xs font-bold text-[#047857]">
+                              Done · Awaiting employer confirmation
+                            </span>
                           ) : (
                             <span className="text-xs font-bold uppercase text-[#047857]">
                               {m.status.replace('_', ' ')}

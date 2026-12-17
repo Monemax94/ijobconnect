@@ -34,6 +34,7 @@ import {
   getUserAccount,
   getWorkerProfile,
   markJobCompleted,
+  markJobDoneByWorker,
   markNotificationRead,
   postJobAndRunMatching,
   rejectWorkerForJob,
@@ -547,6 +548,10 @@ export default function App() {
               await startJobOnSite(match);
               await loadWorkspaceData(sessionUser);
             }}
+            onMarkDone={async (match) => {
+              await markJobDoneByWorker(match);
+              await loadWorkspaceData(sessionUser);
+            }}
             onConfirmWorker={async (match, job) => {
               await confirmWorkerForJob(match, job);
               await loadWorkspaceData(sessionUser);
@@ -641,6 +646,10 @@ export default function App() {
             }}
             onStartJob={async (match) => {
               await startJobOnSite(match);
+              await loadWorkspaceData(sessionUser);
+            }}
+            onMarkDone={async (match) => {
+              await markJobDoneByWorker(match);
               await loadWorkspaceData(sessionUser);
             }}
             onRateEmployer={async (match, stars, review) => {

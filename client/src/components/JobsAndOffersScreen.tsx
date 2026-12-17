@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { HelpCircle, MapPin, Phone, Play, RefreshCw, Search, Star } from 'lucide-react';
+import { CheckCircle2, HelpCircle, MapPin, Phone, Play, RefreshCw, Search, Star } from 'lucide-react';
 import { SKILLS_TAXONOMY, getSkillLabel } from '../data/nigeria';
 import type {
   JobPosting,
@@ -35,6 +35,7 @@ interface JobsAndOffersScreenProps {
     reason?: string,
   ) => Promise<void>;
   onStartJob: (match: MatchRecord) => Promise<void>;
+  onMarkDone: (match: MatchRecord) => Promise<void>;
   onRateEmployer: (match: MatchRecord, stars: number, review: string) => Promise<void>;
   onSubmitSurvey: (
     jobId: string,
@@ -59,6 +60,7 @@ export const JobsAndOffersScreen: React.FC<JobsAndOffersScreenProps> = ({
   onRespondOffer,
   onRespondOpenJob,
   onStartJob,
+  onMarkDone,
   onRateEmployer,
   onSubmitSurvey,
   onRefresh,
@@ -209,6 +211,19 @@ export const JobsAndOffersScreen: React.FC<JobsAndOffersScreenProps> = ({
       pushToast(`Started "${match.jobTitle}" on site! Employer notified.`, 'success');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to start job.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleMarkDone = async (match: MatchRecord) => {
+    setError('');
+    setBusyId(match.id);
+    try {
+      await onMarkDone(match);
+      pushToast(`Marked "${match.jobTitle}" as done! Waiting for employer confirmation.`, 'success');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to mark job done.');
     } finally {
       setBusyId(null);
     }
@@ -570,6 +585,20 @@ export const JobsAndOffersScreen: React.FC<JobsAndOffersScreenProps> = ({
                             <Play className="w-3.5 h-3.5" aria-hidden="true" />
                             <span>{t('startJob')}</span>
                           </Button>
+                        ) : matchingOffer.status === 'in_progress' && !matchingOffer.workerDone ? (
+                          <Button
+                            variant="leaf"
+                            size="sm"
+                            loading={busyId === matchingOffer.id}
+                            onClick={() => void handleMarkDone(matchingOffer)}
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>{t('markDone')}</span>
+                          </Button>
+                        ) : matchingOffer.status === 'in_progress' && matchingOffer.workerDone ? (
+                          <span className="text-xs font-bold text-[#047857]">
+                            Done — waiting for employer confirmation
+                          </span>
                         ) : (
                           <span className="text-xs font-bold uppercase text-[#047857]">
                             {getMatchStatusLabel(matchingOffer.status)}
@@ -755,9 +784,21 @@ export const JobsAndOffersScreen: React.FC<JobsAndOffersScreenProps> = ({
                       </Button>
                     )}
 
-                    {offer.status === 'in_progress' && (
+                    {offer.status === 'in_progress' && !offer.workerDone && (
+                      <Button
+                        variant="leaf"
+                        size="sm"
+                        loading={busyId === offer.id}
+                        onClick={() => void handleMarkDone(offer)}
+                      >
+                        <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                        <span>{t('markDone')}</span>
+                      </Button>
+                    )}
+
+                    {offer.status === 'in_progress' && offer.workerDone && (
                       <span className="text-xs font-bold text-[#047857]">
-                        Work started on site
+                        Marked done — waiting for employer confirmation
                       </span>
                     )}
 
