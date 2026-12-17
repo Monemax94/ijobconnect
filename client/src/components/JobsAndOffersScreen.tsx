@@ -11,6 +11,7 @@ import type {
 } from '../types/ijobconnect';
 import { scoreJobForWorker } from '../services/matchingEngine';
 import { MatchBreakdownModal, type BreakdownData } from './MatchBreakdownModal';
+import { RejectionReasonModal } from './RejectionReasonModal';
 import { TradeImage, getTradeImageForSkills } from './TradeImage';
 import { Alert, Button, Card, EmptyState, Field, Modal, Select, TextInput } from './ui/Primitives';
 import { useToast } from './ui/Toast';
@@ -23,8 +24,16 @@ interface JobsAndOffersScreenProps {
   matchingSettings?: MatchingSettings;
   openJobs: JobPosting[];
   myOffers: MatchRecord[];
-  onRespondOffer: (match: MatchRecord, decision: 'accepted' | 'declined') => Promise<void>;
-  onRespondOpenJob: (job: JobPosting, decision: 'accepted' | 'declined') => Promise<void>;
+  onRespondOffer: (
+    match: MatchRecord,
+    decision: 'accepted' | 'declined',
+    reason?: string,
+  ) => Promise<void>;
+  onRespondOpenJob: (
+    job: JobPosting,
+    decision: 'accepted' | 'declined',
+    reason?: string,
+  ) => Promise<void>;
   onStartJob: (match: MatchRecord) => Promise<void>;
   onRateEmployer: (match: MatchRecord, stars: number, review: string) => Promise<void>;
   onSubmitSurvey: (
@@ -65,6 +74,9 @@ export const JobsAndOffersScreen: React.FC<JobsAndOffersScreenProps> = ({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [breakdown, setBreakdown] = useState<BreakdownData | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<
+    { type: 'offer'; match: MatchRecord } | { type: 'job'; job: JobPosting } | null
+  >(null);
 
   const [ratingMatch, setRatingMatch] = useState<MatchRecord | null>(null);
   const [stars, setStars] = useState(5);
@@ -143,11 +155,15 @@ export const JobsAndOffersScreen: React.FC<JobsAndOffersScreenProps> = ({
     return [...myOffers].sort((a, b) => b.score - a.score);
   }, [myOffers]);
 
-  const handleDecision = async (match: MatchRecord, decision: 'accepted' | 'declined') => {
+  const handleDecision = async (
+    match: MatchRecord,
+    decision: 'accepted' | 'declined',
+    reason?: string,
+  ) => {
     setError('');
     setBusyId(match.id);
     try {
-      await onRespondOffer(match, decision);
+      await onRespondOffer(match, decision, reason);
       pushToast(
         decision === 'accepted'
           ? `Accepted "${match.jobTitle}". Waiting for employer confirmation.`
@@ -156,16 +172,21 @@ export const JobsAndOffersScreen: React.FC<JobsAndOffersScreenProps> = ({
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to update offer.');
+      throw err;
     } finally {
       setBusyId(null);
     }
   };
 
-  const handleOpenJobDecision = async (job: JobPosting, decision: 'accepted' | 'declined') => {
+  const handleOpenJobDecision = async (
+    job: JobPosting,
+    decision: 'accepted' | 'declined',
+    reason?: string,
+  ) => {
     setError('');
     setBusyId(job.id);
     try {
-      await onRespondOpenJob(job, decision);
+      await onRespondOpenJob(job, decision, reason);
       pushToast(
         decision === 'accepted'
           ? `Accepted "${job.title}". Employer has been notified.`
@@ -174,6 +195,7 @@ export const JobsAndOffersScreen: React.FC<JobsAndOffersScreenProps> = ({
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to respond to job.');
+      throw err;
     } finally {
       setBusyId(null);
     }
@@ -481,6 +503,18 @@ export const JobsAndOffersScreen: React.FC<JobsAndOffersScreenProps> = ({
                               )}
                             </div>
                           )}
+                        {matchingOffer?.rejectionReason &&
+                          (matchingOffer.status === 'declined' ||
+                            matchingOffer.status === 'rejected') && (
+                            <p className="text-xs text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-1.5">
+                              <span className="font-bold">
+                                {matchingOffer.rejectedBy === 'employer'
+                                  ? 'Employer note: '
+                                  : 'Your rejection reason: '}
+                              </span>
+                              {matchingOffer.rejectionReason}
+                            </p>
+                          )}
                       </div>
                     </div>
 
@@ -513,7 +547,7 @@ export const JobsAndOffersScreen: React.FC<JobsAndOffersScreenProps> = ({
                               variant="outline"
                               size="sm"
                               loading={busyId === matchingOffer.id}
-                              onClick={() => handleDecision(matchingOffer, 'declined')}
+                              onClick={() => setRejectTarget({ type: 'offer', match: matchingOffer })}
                             >
                               {t('declineOffer')}
                             </Button>
@@ -521,7 +555,7 @@ export const JobsAndOffersScreen: React.FC<JobsAndOffersScreenProps> = ({
                               variant="primary"
                               size="sm"
                               loading={busyId === matchingOffer.id}
-                              onClick={() => handleDecision(matchingOffer, 'accepted')}
+                              onClick={() => void handleDecision(matchingOffer, 'accepted')}
                             >
                               {t('acceptOffer')}
                             </Button>
@@ -547,7 +581,7 @@ export const JobsAndOffersScreen: React.FC<JobsAndOffersScreenProps> = ({
                             variant="outline"
                             size="sm"
                             loading={busyId === job.id}
-                            onClick={() => handleOpenJobDecision(job, 'declined')}
+                            onClick={() => setRejectTarget({ type: 'job', job })}
                           >
                             {t('declineOffer')}
                           </Button>
@@ -555,7 +589,7 @@ export const JobsAndOffersScreen: React.FC<JobsAndOffersScreenProps> = ({
                             variant="primary"
                             size="sm"
                             loading={busyId === job.id}
-                            onClick={() => handleOpenJobDecision(job, 'accepted')}
+                            onClick={() => void handleOpenJobDecision(job, 'accepted')}
                           >
                             {t('acceptOffer')}
                           </Button>
@@ -647,6 +681,17 @@ export const JobsAndOffersScreen: React.FC<JobsAndOffersScreenProps> = ({
                         )}
                       </div>
                     )}
+                    {offer.rejectionReason &&
+                      (offer.status === 'declined' || offer.status === 'rejected') && (
+                        <p className="text-xs text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-1.5">
+                          <span className="font-bold">
+                            {offer.rejectedBy === 'employer'
+                              ? 'Employer note: '
+                              : 'Your rejection reason: '}
+                          </span>
+                          {offer.rejectionReason}
+                        </p>
+                      )}
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
@@ -677,7 +722,7 @@ export const JobsAndOffersScreen: React.FC<JobsAndOffersScreenProps> = ({
                           variant="outline"
                           size="sm"
                           loading={busyId === offer.id}
-                          onClick={() => handleDecision(offer, 'declined')}
+                          onClick={() => setRejectTarget({ type: 'offer', match: offer })}
                         >
                           {t('declineOffer')}
                         </Button>
@@ -685,7 +730,7 @@ export const JobsAndOffersScreen: React.FC<JobsAndOffersScreenProps> = ({
                           variant="primary"
                           size="sm"
                           loading={busyId === offer.id}
-                          onClick={() => handleDecision(offer, 'accepted')}
+                          onClick={() => void handleDecision(offer, 'accepted')}
                         >
                           {t('acceptOffer')}
                         </Button>
@@ -832,6 +877,41 @@ export const JobsAndOffersScreen: React.FC<JobsAndOffersScreenProps> = ({
           </Button>
         </form>
       </Modal>
+
+      <RejectionReasonModal
+        open={Boolean(rejectTarget)}
+        title={
+          rejectTarget?.type === 'offer'
+            ? `Reject "${rejectTarget.match.jobTitle}"`
+            : rejectTarget?.type === 'job'
+              ? `Decline "${rejectTarget.job.title}"`
+              : 'Reject job'
+        }
+        subtitle="Your reason will be saved in our records and shared with the employer so they can select another qualified worker."
+        quickReasons={[
+          'Already booked for another shift on this date',
+          'Distance / transport cost to site is too high',
+          'Daily pay rate is lower than my standard rate',
+          'Tools or skill requirements do not match my setup',
+          'Unavailable at the scheduled shift hours',
+        ]}
+        confirmLabel="Submit rejection"
+        busy={Boolean(
+          rejectTarget &&
+            busyId ===
+              (rejectTarget.type === 'offer' ? rejectTarget.match.id : rejectTarget.job.id),
+        )}
+        onClose={() => setRejectTarget(null)}
+        onConfirm={async (reason) => {
+          if (!rejectTarget) return;
+          if (rejectTarget.type === 'offer') {
+            await handleDecision(rejectTarget.match, 'declined', reason);
+          } else {
+            await handleOpenJobDecision(rejectTarget.job, 'declined', reason);
+          }
+          setRejectTarget(null);
+        }}
+      />
     </div>
   );
 };

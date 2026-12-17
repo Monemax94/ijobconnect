@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowRight,
   Bell,
@@ -30,6 +30,7 @@ import type {
   UserAccount,
   WorkerProfile,
 } from '../types/ijobconnect';
+import { RejectionReasonModal } from './RejectionReasonModal';
 import { VerifiedBadge } from './VerifiedBadge';
 import { Alert, Button, Card } from './ui/Primitives';
 import { useToast } from './ui/Toast';
@@ -51,7 +52,11 @@ interface DashboardScreenProps {
   profileReminderDismissed: boolean;
   onDismissProfileReminder: () => void;
   onNavigate: (route: AppRoute) => void;
-  onRespondOffer: (match: MatchRecord, decision: 'accepted' | 'declined') => Promise<void>;
+  onRespondOffer: (
+    match: MatchRecord,
+    decision: 'accepted' | 'declined',
+    reason?: string,
+  ) => Promise<void>;
   onStartJob: (match: MatchRecord) => Promise<void>;
   onConfirmWorker: (match: MatchRecord, job: JobPosting) => Promise<void>;
   onMarkNotificationRead: (notifId: string) => Promise<void>;
@@ -81,6 +86,8 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
 }) => {
   const { pushToast } = useToast();
   const toastedNoticeRef = useRef('');
+  const [rejectOfferTarget, setRejectOfferTarget] = useState<MatchRecord | null>(null);
+  const [rejectBusy, setRejectBusy] = useState(false);
   const isPidgin = lang === 'pcm';
 
   useEffect(() => {
@@ -587,7 +594,7 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                               <Button
                                 size="sm"
                                 variant="outline"
-                                onClick={() => void onRespondOffer(m, 'declined')}
+                                onClick={() => setRejectOfferTarget(m)}
                               >
                                 {t('declineOffer')}
                               </Button>
@@ -768,6 +775,32 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
           </Card>
         </div>
       </div>
+
+      <RejectionReasonModal
+        open={Boolean(rejectOfferTarget)}
+        title={rejectOfferTarget ? `Reject "${rejectOfferTarget.jobTitle}"` : 'Reject offer'}
+        subtitle="Please state your reason for rejecting this offer. It will be saved and shared with the employer."
+        quickReasons={[
+          'Already booked on another job',
+          'Site location is too far from me',
+          'Daily pay does not cover transport',
+          'Not available at the requested date/time',
+        ]}
+        confirmLabel="Submit rejection"
+        busy={rejectBusy}
+        onClose={() => setRejectOfferTarget(null)}
+        onConfirm={async (reason) => {
+          if (!rejectOfferTarget) return;
+          setRejectBusy(true);
+          try {
+            await onRespondOffer(rejectOfferTarget, 'declined', reason);
+            pushToast(`Rejected offer for "${rejectOfferTarget.jobTitle}".`, 'info');
+            setRejectOfferTarget(null);
+          } finally {
+            setRejectBusy(false);
+          }
+        }}
+      />
     </div>
   );
 };

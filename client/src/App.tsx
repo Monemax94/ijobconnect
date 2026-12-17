@@ -539,8 +539,8 @@ export default function App() {
             profileReminderDismissed={profileReminderDismissed}
             onDismissProfileReminder={() => setProfileReminderDismissed(true)}
             onNavigate={setRoute}
-            onRespondOffer={async (match, decision) => {
-              await respondToOffer(match, decision);
+            onRespondOffer={async (match, decision, reason) => {
+              await respondToOffer(match, decision, reason);
               await loadWorkspaceData(sessionUser);
             }}
             onStartJob={async (match) => {
@@ -623,11 +623,11 @@ export default function App() {
             matchingSettings={matchingSettings}
             openJobs={openJobs}
             myOffers={myOffers}
-            onRespondOffer={async (match, decision) => {
-              await respondToOffer(match, decision);
+            onRespondOffer={async (match, decision, reason) => {
+              await respondToOffer(match, decision, reason);
               await loadWorkspaceData(sessionUser);
             }}
-            onRespondOpenJob={async (job, decision) => {
+            onRespondOpenJob={async (job, decision, reason) => {
               await respondToOpenJob(
                 job,
                 sessionUser.uid,
@@ -635,6 +635,7 @@ export default function App() {
                 workerProfile,
                 decision,
                 matchingSettings,
+                reason,
               );
               await loadWorkspaceData(sessionUser);
             }}
@@ -678,8 +679,8 @@ export default function App() {
               await confirmWorkerForJob(match, job);
               await loadWorkspaceData(sessionUser);
             }}
-            onRejectWorker={async (match, job) => {
-              await rejectWorkerForJob(match, job);
+            onRejectWorker={async (match, job, reason) => {
+              await rejectWorkerForJob(match, job, reason);
               await loadWorkspaceData(sessionUser);
             }}
             onMarkCompleted={async (job, matches) => {

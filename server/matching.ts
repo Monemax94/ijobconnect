@@ -229,6 +229,7 @@ export function scoreAndRankWorkers(
   job: JobForMatching,
   workers: WorkerForMatching[],
   settings: MatchingSettingsInput = DEFAULT_MATCHING_SETTINGS,
+  options?: { limitTopK?: boolean },
 ): ScoredCandidate[] {
   const candidates: Omit<ScoredCandidate, 'rank'>[] = [];
 
@@ -280,7 +281,9 @@ export function scoreAndRankWorkers(
     return a.distanceKm - b.distanceKm;
   });
 
-  return candidates.slice(0, settings.topK).map((c, index) => ({
+  const limitTopK = options?.limitTopK ?? true;
+  const selected = limitTopK ? candidates.slice(0, settings.topK) : candidates;
+  return selected.map((c, index) => ({
     ...c,
     rank: index + 1,
   }));

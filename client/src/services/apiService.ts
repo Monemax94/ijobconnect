@@ -333,20 +333,22 @@ export async function respondToOpenJob(
   _workerProfile: WorkerProfile | null,
   decision: 'accepted' | 'declined',
   _settings?: MatchingSettings,
+  reason?: string,
 ): Promise<void> {
   await apiFetch(`/api/jobs/${encodeURIComponent(job.id)}/respond`, {
     method: 'POST',
-    body: JSON.stringify({ decision }),
+    body: JSON.stringify({ decision, ...(reason ? { reason } : {}) }),
   });
 }
 
 export async function respondToOffer(
   match: MatchRecord,
   decision: 'accepted' | 'declined',
+  reason?: string,
 ): Promise<void> {
   await apiFetch(`/api/matches/${encodeURIComponent(match.id)}/respond`, {
     method: 'POST',
-    body: JSON.stringify({ decision }),
+    body: JSON.stringify({ decision, ...(reason ? { reason } : {}) }),
   });
 }
 
@@ -368,9 +370,11 @@ export async function confirmWorkerForJob(
 export async function rejectWorkerForJob(
   match: MatchRecord,
   _job: JobPosting,
+  reason: string,
 ): Promise<void> {
   await apiFetch(`/api/matches/${encodeURIComponent(match.id)}/reject`, {
     method: 'POST',
+    body: JSON.stringify({ reason }),
   });
 }
 

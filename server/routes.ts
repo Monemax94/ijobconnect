@@ -41,6 +41,7 @@ import {
   NotificationModel,
   SettingsModel,
   SurveyResponseModel,
+  UserActionLogModel,
   UserModel,
   WorkerProfileModel,
 } from './models.ts';
@@ -180,6 +181,37 @@ async function logEvaluationEvent(
     });
   } catch (err) {
     console.warn('Evaluation event log warning:', err);
+  }
+}
+
+async function recordUserAction(params: {
+  actorUid: string;
+  actorName?: string;
+  actorRole: 'job-seeker' | 'employer' | 'admin' | 'system';
+  action: string;
+  jobId?: string;
+  matchId?: string;
+  targetUid?: string;
+  reason?: string;
+  metadata?: Record<string, unknown>;
+  isSynthetic?: boolean;
+}): Promise<void> {
+  try {
+    await UserActionLogModel.create({
+      id: makeDocId('act'),
+      actorUid: params.actorUid,
+      actorName: (params.actorName || '').slice(0, 120),
+      actorRole: params.actorRole,
+      action: params.action,
+      ...(params.jobId ? { jobId: params.jobId } : {}),
+      ...(params.matchId ? { matchId: params.matchId } : {}),
+      ...(params.targetUid ? { targetUid: params.targetUid } : {}),
+      ...(params.reason ? { reason: params.reason.slice(0, 300) } : {}),
+      ...(params.metadata ? { metadata: params.metadata } : {}),
+      isSynthetic: Boolean(params.isSynthetic),
+    });
+  } catch (err) {
+    console.warn('User action log warning:', err);
   }
 }
 
@@ -852,6 +884,13 @@ export function createApiRouter() {
       ).lean();
 
       await logEvaluationEvent(authUser.uid, 'profile_saved', { detail: `${skills.length} skills` });
+      await recordUserAction({
+        actorUid: authUser.uid,
+        actorName: authUser.name,
+        actorRole: authUser.role,
+        action: 'worker_profile_updated',
+        metadata: { skillsCount: skills.length, areaName, travelRadiusKm },
+      });
       res.json({ profile: saved });
     } catch (err) {
       next(err);
@@ -954,9 +993,17 @@ export function createApiRouter() {
       });
 
       await logEvaluationEvent(authUser.uid, 'job_posted', { jobId, detail: title });
+      await recordUserAction({
+        actorUid: authUser.uid,
+        actorName: authUser.name,
+        actorRole: authUser.role,
+        action: 'job_posted',
+        jobId,
+        metadata: { title, workersNeeded, payPerDay, requiredSkills },
+      });
 
       const [workers, settings] = await Promise.all([
-        WorkerProfileModel.find({ isActive: true }).limit(100).lean(),
+        WorkerProfileModel.find({ isActive: true }).limit(250).lean(),
         getMatchingSettings(),
       ]);
 
@@ -975,12 +1022,14 @@ export function createApiRouter() {
         },
         workers as unknown as WorkerForMatching[],
         settings,
+        { limitTopK: false },
       );
 
       if (ranked.length > 0) {
         await Promise.all(
           ranked.map(async (candidate) => {
             const matchId = `mat_${jobId}_${candidate.worker.userId}`;
+            const scorePct = Math.round(candidate.score * 100);
             await MatchModel.create({
               id: matchId,
               jobId,
@@ -1002,6 +1051,16 @@ export function createApiRouter() {
               sReq: candidate.sReq,
               rank: candidate.rank,
               status: 'offered',
+              actionHistory: [
+                {
+                  action: 'match_created',
+                  actorId: authUser.uid,
+                  actorName: authUser.name,
+                  actorRole: authUser.role,
+                  reason: `Matched at ${scorePct}% (Rank #${candidate.rank})`,
+                  createdAt: new Date(),
+                },
+              ],
               isSynthetic: candidate.worker.isSynthetic,
             });
 
@@ -1011,7 +1070,7 @@ export function createApiRouter() {
                 userId: candidate.worker.userId,
                 senderId: authUser.uid,
                 title: `New offer: ${title}`,
-                message: `${areaName} (${candidate.distanceKm} km) · ₦${payPerDay.toLocaleString()}/day · Match ${Math.round(candidate.score * 100)}%`,
+                message: `${areaName} (${candidate.distanceKm} km) · ₦${payPerDay.toLocaleString()}/day · Match ${scorePct}%`,
                 type: 'offer',
                 relatedJobId: jobId,
                 read: false,
@@ -1024,7 +1083,15 @@ export function createApiRouter() {
         await createdJob.save();
         await logEvaluationEvent(authUser.uid, 'offer_sent', {
           jobId,
-          detail: `${ranked.length} offers`,
+          detail: `${ranked.length} qualified offers`,
+        });
+        await recordUserAction({
+          actorUid: authUser.uid,
+          actorName: authUser.name,
+          actorRole: authUser.role,
+          action: 'offers_dispatched',
+          jobId,
+          metadata: { qualifiedWorkersCount: ranked.length },
         });
       }
 
@@ -1049,7 +1116,7 @@ export function createApiRouter() {
 
       const [existingMatches, workers, settings] = await Promise.all([
         MatchModel.find({ jobId: job.id }).lean(),
-        WorkerProfileModel.find({ isActive: true }).limit(100).lean(),
+        WorkerProfileModel.find({ isActive: true }).limit(250).lean(),
         getMatchingSettings(),
       ]);
 
@@ -1069,6 +1136,7 @@ export function createApiRouter() {
         },
         workers as unknown as WorkerForMatching[],
         settings,
+        { limitTopK: false },
       ).filter((c) => !existingIds.has(c.worker.userId));
 
       if (ranked.length === 0) {
@@ -1079,6 +1147,7 @@ export function createApiRouter() {
       await Promise.all(
         ranked.map(async (candidate) => {
           const matchId = `mat_${job.id}_${candidate.worker.userId}`;
+          const scorePct = Math.round(candidate.score * 100);
           await MatchModel.create({
             id: matchId,
             jobId: job.id,
@@ -1100,6 +1169,16 @@ export function createApiRouter() {
             sReq: candidate.sReq,
             rank: candidate.rank,
             status: 'offered',
+            actionHistory: [
+              {
+                action: 'match_created',
+                actorId: authUser.uid,
+                actorName: authUser.name,
+                actorRole: authUser.role,
+                reason: `Synced at ${scorePct}% (Rank #${candidate.rank})`,
+                createdAt: new Date(),
+              },
+            ],
             isSynthetic: candidate.worker.isSynthetic,
           });
 
@@ -1109,7 +1188,7 @@ export function createApiRouter() {
               userId: candidate.worker.userId,
               senderId: job.employerId,
               title: `New offer: ${job.title}`,
-              message: `${job.areaName} (${candidate.distanceKm} km) · ₦${job.payPerDay.toLocaleString()}/day · Match ${Math.round(candidate.score * 100)}%`,
+              message: `${job.areaName} (${candidate.distanceKm} km) · ₦${job.payPerDay.toLocaleString()}/day · Match ${scorePct}%`,
               type: 'offer',
               relatedJobId: job.id,
               read: false,
@@ -1124,7 +1203,15 @@ export function createApiRouter() {
       }
       await logEvaluationEvent(authUser.uid, 'offer_sent', {
         jobId: job.id,
-        detail: `${ranked.length} synced offers`,
+        detail: `${ranked.length} synced qualified offers`,
+      });
+      await recordUserAction({
+        actorUid: authUser.uid,
+        actorName: authUser.name,
+        actorRole: authUser.role,
+        action: 'matches_synced',
+        jobId: job.id,
+        metadata: { addedCount: ranked.length },
       });
       res.json({ added: ranked.length });
     } catch (err) {
@@ -1136,8 +1223,15 @@ export function createApiRouter() {
     try {
       const authUser = req.authUser!;
       const decision = req.body?.decision === 'accepted' ? 'accepted' : req.body?.decision === 'declined' ? 'declined' : null;
+      const reason = asString(req.body?.reason).slice(0, 300);
       if (!decision) {
         res.status(400).json({ error: 'Invalid decision.' });
+        return;
+      }
+      if (decision === 'declined' && reason.length < 3) {
+        res.status(400).json({
+          error: 'Please state your reason for rejecting this job (at least 3 characters).',
+        });
         return;
       }
 
@@ -1171,6 +1265,7 @@ export function createApiRouter() {
 
       const workerName = workerProfile?.displayName ? String(workerProfile.displayName) : authUser.name || 'Worker';
       const matchId = `mat_${job.id}_${authUser.uid}`;
+      const now = new Date();
 
       await MatchModel.findOneAndUpdate(
         { id: matchId },
@@ -1195,7 +1290,20 @@ export function createApiRouter() {
             sReq: scored.sReq,
             rank: 1,
             status: decision,
+            ...(decision === 'declined'
+              ? { rejectionReason: reason, rejectedBy: 'worker', rejectedAt: now }
+              : { rejectionReason: '', rejectedBy: '', acceptedAt: now }),
             isSynthetic: false,
+          },
+          $push: {
+            actionHistory: {
+              action: decision === 'accepted' ? 'worker_accepted' : 'worker_declined',
+              actorId: authUser.uid,
+              actorName: workerName,
+              actorRole: 'job-seeker',
+              reason,
+              createdAt: now,
+            },
           },
         },
         { upsert: true, returnDocument: 'after' },
@@ -1207,8 +1315,19 @@ export function createApiRouter() {
           userId: String(job.employerId),
           senderId: authUser.uid,
           title: `${workerName} accepted your job`,
-          message: `${job.title} · Tap My Jobs to accept or reject this worker.`,
+          message: `${job.title} (${Math.round(scored.score * 100)}% match) · Tap My Jobs to accept or reject this worker.`,
           type: 'accepted',
+          relatedJobId: String(job.id),
+          read: false,
+        });
+      } else {
+        await NotificationModel.create({
+          id: makeDocId('ntf'),
+          userId: String(job.employerId),
+          senderId: authUser.uid,
+          title: `${workerName} declined ${job.title}`,
+          message: `Reason: ${reason}. Open My Jobs to select another qualified worker.`,
+          type: 'rejected',
           relatedJobId: String(job.id),
           read: false,
         });
@@ -1217,8 +1336,19 @@ export function createApiRouter() {
       await logEvaluationEvent(
         authUser.uid,
         decision === 'accepted' ? 'offer_accepted' : 'offer_declined',
-        { jobId: String(job.id), matchId, isSynthetic: false },
+        { jobId: String(job.id), matchId, detail: reason || undefined, isSynthetic: false },
       );
+      await recordUserAction({
+        actorUid: authUser.uid,
+        actorName: workerName,
+        actorRole: 'job-seeker',
+        action: decision === 'accepted' ? 'worker_accepted_open_job' : 'worker_declined_open_job',
+        jobId: String(job.id),
+        matchId,
+        targetUid: String(job.employerId),
+        reason,
+        metadata: { score: scored.score },
+      });
 
       res.json({ ok: true, matchId });
     } catch (err) {
@@ -1247,9 +1377,19 @@ export function createApiRouter() {
         status: { $in: ['confirmed', 'in_progress'] },
       });
 
+      const now = new Date();
       await Promise.all(
         activeMatches.map(async (m) => {
           m.status = 'completed';
+          m.completedAt = now;
+          m.actionHistory.push({
+            action: 'job_completed',
+            actorId: authUser.uid,
+            actorName: authUser.name,
+            actorRole: authUser.role,
+            reason: 'Employer confirmed completion',
+            createdAt: now,
+          });
           await m.save();
           if (!m.isSynthetic) {
             await NotificationModel.create({
@@ -1269,6 +1409,13 @@ export function createApiRouter() {
       await logEvaluationEvent(authUser.uid, 'job_completed', {
         jobId: job.id,
         isSynthetic: job.isSynthetic,
+      });
+      await recordUserAction({
+        actorUid: authUser.uid,
+        actorName: authUser.name,
+        actorRole: authUser.role,
+        action: 'job_completed',
+        jobId: job.id,
       });
       res.json({ ok: true });
     } catch (err) {
@@ -1297,9 +1444,19 @@ export function createApiRouter() {
         status: { $in: ['offered', 'accepted', 'confirmed', 'in_progress'] },
       });
 
+      const cancelReason = asString(req.body?.reason, 'Employer cancelled this job').slice(0, 280);
+      const now = new Date();
       await Promise.all(
         activeMatches.map(async (m) => {
           m.status = 'expired';
+          m.actionHistory.push({
+            action: 'job_cancelled',
+            actorId: authUser.uid,
+            actorName: authUser.name,
+            actorRole: authUser.role,
+            reason: cancelReason,
+            createdAt: now,
+          });
           await m.save();
           if (!m.isSynthetic) {
             await NotificationModel.create({
@@ -1307,7 +1464,7 @@ export function createApiRouter() {
               userId: m.workerId,
               senderId: job.employerId,
               title: `Cancelled: ${job.title}`,
-              message: `${job.employerName} cancelled this job as it is no longer needed.`,
+              message: `${job.employerName} cancelled this job (${cancelReason}).`,
               type: 'cancelled',
               relatedJobId: job.id,
               read: false,
@@ -1318,7 +1475,16 @@ export function createApiRouter() {
 
       await logEvaluationEvent(authUser.uid, 'job_cancelled', {
         jobId: job.id,
+        detail: cancelReason,
         isSynthetic: job.isSynthetic,
+      });
+      await recordUserAction({
+        actorUid: authUser.uid,
+        actorName: authUser.name,
+        actorRole: authUser.role,
+        action: 'job_cancelled',
+        jobId: job.id,
+        reason: cancelReason,
       });
       res.json({ ok: true });
     } catch (err) {
@@ -1342,6 +1508,13 @@ export function createApiRouter() {
       job.status = 'closed';
       await job.save();
       await logEvaluationEvent(authUser.uid, 'job_closed', { jobId: job.id });
+      await recordUserAction({
+        actorUid: authUser.uid,
+        actorName: authUser.name,
+        actorRole: authUser.role,
+        action: 'job_closed',
+        jobId: job.id,
+      });
       res.json({ ok: true });
     } catch (err) {
       next(err);
@@ -1405,10 +1578,41 @@ export function createApiRouter() {
   router.get('/matches/employer', requireDb, requireAuth, requireVerified, async (req: AuthedRequest, res: Response, next) => {
     try {
       const matches = await MatchModel.find({ employerId: req.authUser!.uid })
-        .sort({ createdAt: -1 })
-        .limit(100)
+        .sort({ score: -1, createdAt: -1 })
+        .limit(500)
         .lean();
-      res.json({ matches });
+
+      if (matches.length === 0) {
+        res.json({ matches });
+        return;
+      }
+
+      const workerIds = Array.from(new Set(matches.map((m) => String(m.workerId))));
+      const workerProfiles = await WorkerProfileModel.find({ userId: { $in: workerIds } })
+        .select('userId skills experienceYears hasOwnTools avgRating ratingCount verified areaName')
+        .lean();
+
+      const profileByWorkerId = new Map<string, (typeof workerProfiles)[number]>();
+      for (const wp of workerProfiles) {
+        profileByWorkerId.set(String(wp.userId), wp);
+      }
+
+      const enrichedMatches = matches.map((m) => {
+        const wp = profileByWorkerId.get(String(m.workerId));
+        if (!wp) return m;
+        return {
+          ...m,
+          workerSkills: Array.isArray(wp.skills) ? wp.skills : [],
+          workerExperienceYears: typeof wp.experienceYears === 'number' ? wp.experienceYears : 0,
+          workerHasOwnTools: Boolean(wp.hasOwnTools),
+          workerAvgRating: typeof wp.avgRating === 'number' ? wp.avgRating : 0,
+          workerRatingCount: typeof wp.ratingCount === 'number' ? wp.ratingCount : 0,
+          workerVerified: Boolean(wp.verified),
+          workerAreaName: typeof wp.areaName === 'string' ? wp.areaName : '',
+        };
+      });
+
+      res.json({ matches: enrichedMatches });
     } catch (err) {
       next(err);
     }
@@ -1418,8 +1622,15 @@ export function createApiRouter() {
     try {
       const authUser = req.authUser!;
       const decision = req.body?.decision === 'accepted' ? 'accepted' : req.body?.decision === 'declined' ? 'declined' : null;
+      const reason = asString(req.body?.reason).slice(0, 300);
       if (!decision) {
         res.status(400).json({ error: 'Invalid decision.' });
+        return;
+      }
+      if (decision === 'declined' && reason.length < 3) {
+        res.status(400).json({
+          error: 'Please state your reason for rejecting this offer (at least 3 characters).',
+        });
         return;
       }
 
@@ -1433,14 +1644,43 @@ export function createApiRouter() {
         return;
       }
 
+      const now = new Date();
       match.status = decision;
+      if (decision === 'declined') {
+        match.rejectionReason = reason;
+        match.rejectedBy = 'worker';
+        match.rejectedAt = now;
+      } else {
+        match.rejectionReason = '';
+        match.rejectedBy = '';
+        match.acceptedAt = now;
+      }
+      match.actionHistory.push({
+        action: decision === 'accepted' ? 'worker_accepted' : 'worker_declined',
+        actorId: authUser.uid,
+        actorName: match.workerName || authUser.name,
+        actorRole: 'job-seeker',
+        reason,
+        createdAt: now,
+      });
       await match.save();
 
       await logEvaluationEvent(
         authUser.uid,
         decision === 'accepted' ? 'offer_accepted' : 'offer_declined',
-        { jobId: match.jobId, matchId: match.id, isSynthetic: match.isSynthetic },
+        { jobId: match.jobId, matchId: match.id, detail: reason || undefined, isSynthetic: match.isSynthetic },
       );
+      await recordUserAction({
+        actorUid: authUser.uid,
+        actorName: match.workerName || authUser.name,
+        actorRole: 'job-seeker',
+        action: decision === 'accepted' ? 'worker_accepted_offer' : 'worker_declined_offer',
+        jobId: match.jobId,
+        matchId: match.id,
+        targetUid: match.employerId,
+        reason,
+        isSynthetic: match.isSynthetic,
+      });
 
       if (decision === 'accepted') {
         await NotificationModel.create({
@@ -1448,8 +1688,19 @@ export function createApiRouter() {
           userId: match.employerId,
           senderId: match.workerId,
           title: `${match.workerName} accepted your offer`,
-          message: `${match.jobTitle} · Tap My Jobs to confirm ${match.workerName}.`,
+          message: `${match.jobTitle} (${Math.round(match.score * 100)}% match) · Tap My Jobs to confirm ${match.workerName}.`,
           type: 'accepted',
+          relatedJobId: match.jobId,
+          read: false,
+        });
+      } else {
+        await NotificationModel.create({
+          id: makeDocId('ntf'),
+          userId: match.employerId,
+          senderId: match.workerId,
+          title: `${match.workerName} declined ${match.jobTitle}`,
+          message: `Reason: ${reason}. Open My Jobs to select another qualified worker.`,
+          type: 'rejected',
           relatedJobId: match.jobId,
           read: false,
         });
@@ -1474,7 +1725,17 @@ export function createApiRouter() {
         return;
       }
 
+      const now = new Date();
       match.status = 'in_progress';
+      match.startedAt = now;
+      match.actionHistory.push({
+        action: 'worker_started',
+        actorId: authUser.uid,
+        actorName: match.workerName || authUser.name,
+        actorRole: 'job-seeker',
+        reason: 'Arrived on site and started job',
+        createdAt: now,
+      });
       await match.save();
 
       await NotificationModel.create({
@@ -1491,6 +1752,16 @@ export function createApiRouter() {
       await logEvaluationEvent(authUser.uid, 'job_started', {
         jobId: match.jobId,
         matchId: match.id,
+        isSynthetic: match.isSynthetic,
+      });
+      await recordUserAction({
+        actorUid: authUser.uid,
+        actorName: match.workerName || authUser.name,
+        actorRole: 'job-seeker',
+        action: 'worker_started_job',
+        jobId: match.jobId,
+        matchId: match.id,
+        targetUid: match.employerId,
         isSynthetic: match.isSynthetic,
       });
       res.json({ ok: true });
@@ -1511,6 +1782,12 @@ export function createApiRouter() {
         res.status(403).json({ error: 'Only the employer can confirm this worker.' });
         return;
       }
+      if (match.status === 'declined') {
+        res.status(400).json({
+          error: 'This worker declined the offer. Please approve another qualified worker from the list.',
+        });
+        return;
+      }
 
       const job = await JobModel.findOne({ id: match.jobId });
       if (!job) {
@@ -1518,8 +1795,20 @@ export function createApiRouter() {
         return;
       }
 
-      if (match.status !== 'confirmed') {
+      if (match.status !== 'confirmed' && match.status !== 'in_progress' && match.status !== 'completed') {
+        const now = new Date();
         match.status = 'confirmed';
+        match.confirmedAt = now;
+        match.rejectionReason = '';
+        match.rejectedBy = '';
+        match.actionHistory.push({
+          action: 'employer_confirmed',
+          actorId: authUser.uid,
+          actorName: authUser.name,
+          actorRole: 'employer',
+          reason: `Approved at ${Math.round(match.score * 100)}% match (Rank #${match.rank})`,
+          createdAt: now,
+        });
         await match.save();
         job.confirmedCount = (job.confirmedCount || 0) + 1;
         if (job.confirmedCount >= job.workersNeeded) {
@@ -1551,6 +1840,17 @@ export function createApiRouter() {
         matchId: match.id,
         isSynthetic: match.isSynthetic,
       });
+      await recordUserAction({
+        actorUid: authUser.uid,
+        actorName: authUser.name,
+        actorRole: 'employer',
+        action: 'employer_confirmed_worker',
+        jobId: job.id,
+        matchId: match.id,
+        targetUid: match.workerId,
+        metadata: { score: match.score, rank: match.rank },
+        isSynthetic: match.isSynthetic,
+      });
       res.json({ ok: true, ...(employerPhone ? { employerPhone } : {}) });
     } catch (err) {
       next(err);
@@ -1560,6 +1860,14 @@ export function createApiRouter() {
   router.post('/matches/:id/reject', requireDb, requireAuth, requireVerified, async (req: AuthedRequest, res: Response, next) => {
     try {
       const authUser = req.authUser!;
+      const reason = asString(req.body?.reason).slice(0, 300);
+      if (reason.length < 3) {
+        res.status(400).json({
+          error: 'Please state your reason for rejecting this worker (at least 3 characters).',
+        });
+        return;
+      }
+
       const match = await MatchModel.findOne({ id: req.params.id });
       if (!match) {
         res.status(404).json({ error: 'Match not found.' });
@@ -1571,7 +1879,19 @@ export function createApiRouter() {
       }
 
       const job = await JobModel.findOne({ id: match.jobId }).lean();
+      const now = new Date();
       match.status = 'rejected';
+      match.rejectionReason = reason;
+      match.rejectedBy = 'employer';
+      match.rejectedAt = now;
+      match.actionHistory.push({
+        action: 'employer_rejected',
+        actorId: authUser.uid,
+        actorName: authUser.name,
+        actorRole: 'employer',
+        reason,
+        createdAt: now,
+      });
       await match.save();
 
       if (!match.isSynthetic && job) {
@@ -1580,7 +1900,7 @@ export function createApiRouter() {
           userId: match.workerId,
           senderId: String(job.employerId),
           title: `Update on ${job.title}`,
-          message: `${job.employerName} selected other workers for this shift.`,
+          message: `${job.employerName} did not select you for this shift. Reason: ${reason}`,
           type: 'rejected',
           relatedJobId: String(job.id),
           read: false,
@@ -1590,6 +1910,18 @@ export function createApiRouter() {
       await logEvaluationEvent(authUser.uid, 'worker_rejected', {
         jobId: match.jobId,
         matchId: match.id,
+        detail: reason,
+        isSynthetic: match.isSynthetic,
+      });
+      await recordUserAction({
+        actorUid: authUser.uid,
+        actorName: authUser.name,
+        actorRole: 'employer',
+        action: 'employer_rejected_worker',
+        jobId: match.jobId,
+        matchId: match.id,
+        targetUid: match.workerId,
+        reason,
         isSynthetic: match.isSynthetic,
       });
       res.json({ ok: true });
@@ -1614,9 +1946,18 @@ export function createApiRouter() {
         return;
       }
 
+      const now = new Date();
       if (match.employerId === authUser.uid) {
         match.workerRating = stars;
         match.workerReview = review;
+        match.actionHistory.push({
+          action: 'employer_rated_worker',
+          actorId: authUser.uid,
+          actorName: authUser.name,
+          actorRole: 'employer',
+          reason: `${stars}/5${review ? ` — ${review}` : ''}`,
+          createdAt: now,
+        });
         await match.save();
 
         const worker = await WorkerProfileModel.findOne({ userId: match.workerId });
@@ -1629,10 +1970,40 @@ export function createApiRouter() {
           worker.ratingCount = nextCount;
           await worker.save();
         }
+        await recordUserAction({
+          actorUid: authUser.uid,
+          actorName: authUser.name,
+          actorRole: 'employer',
+          action: 'employer_rated_worker',
+          jobId: match.jobId,
+          matchId: match.id,
+          targetUid: match.workerId,
+          reason: review,
+          metadata: { stars },
+        });
       } else if (match.workerId === authUser.uid) {
         match.employerRating = stars;
         match.employerReview = review;
+        match.actionHistory.push({
+          action: 'worker_rated_employer',
+          actorId: authUser.uid,
+          actorName: match.workerName || authUser.name,
+          actorRole: 'job-seeker',
+          reason: `${stars}/5${review ? ` — ${review}` : ''}`,
+          createdAt: now,
+        });
         await match.save();
+        await recordUserAction({
+          actorUid: authUser.uid,
+          actorName: match.workerName || authUser.name,
+          actorRole: 'job-seeker',
+          action: 'worker_rated_employer',
+          jobId: match.jobId,
+          matchId: match.id,
+          targetUid: match.employerId,
+          reason: review,
+          metadata: { stars },
+        });
       } else {
         res.status(403).json({ error: 'You are not part of this match.' });
         return;

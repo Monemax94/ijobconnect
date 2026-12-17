@@ -106,6 +106,15 @@ export interface JobPosting {
   updatedAt?: unknown;
 }
 
+export interface MatchActionEntry {
+  action: string;
+  actorId: string;
+  actorName?: string;
+  actorRole: 'job-seeker' | 'employer' | 'admin' | 'system';
+  reason?: string;
+  createdAt?: unknown;
+}
+
 export interface MatchRecord {
   id: string;
   jobId: string;
@@ -115,6 +124,13 @@ export interface MatchRecord {
   employerPhone?: string;
   workerId: string;
   workerName: string;
+  workerSkills?: string[];
+  workerExperienceYears?: number;
+  workerHasOwnTools?: boolean;
+  workerAvgRating?: number;
+  workerRatingCount?: number;
+  workerVerified?: boolean;
+  workerAreaName?: string;
   payPerDay: number;
   dateStr: string;
   startTime: string;
@@ -129,6 +145,14 @@ export interface MatchRecord {
   sReq: number;
   rank: number;
   status: MatchStatus;
+  rejectionReason?: string;
+  rejectedBy?: '' | 'worker' | 'employer';
+  rejectedAt?: unknown;
+  acceptedAt?: unknown;
+  confirmedAt?: unknown;
+  startedAt?: unknown;
+  completedAt?: unknown;
+  actionHistory?: MatchActionEntry[];
   workerRating?: number;
   workerReview?: string;
   employerRating?: number;

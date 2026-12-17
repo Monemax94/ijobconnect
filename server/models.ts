@@ -147,6 +147,31 @@ const matchSchema = new Schema(
       enum: ['offered', 'accepted', 'declined', 'rejected', 'expired', 'confirmed', 'in_progress', 'completed'],
       default: 'offered',
     },
+    rejectionReason: { type: String, default: '' },
+    rejectedBy: { type: String, enum: ['', 'worker', 'employer'], default: '' },
+    rejectedAt: { type: Date },
+    acceptedAt: { type: Date },
+    confirmedAt: { type: Date },
+    startedAt: { type: Date },
+    completedAt: { type: Date },
+    actionHistory: {
+      type: [
+        {
+          _id: false,
+          action: { type: String, required: true },
+          actorId: { type: String, required: true },
+          actorName: { type: String, default: '' },
+          actorRole: {
+            type: String,
+            enum: ['job-seeker', 'employer', 'admin', 'system'],
+            required: true,
+          },
+          reason: { type: String, default: '' },
+          createdAt: { type: Date, default: Date.now },
+        },
+      ],
+      default: [],
+    },
     workerRating: { type: Number },
     workerReview: { type: String },
     employerRating: { type: Number },
@@ -246,6 +271,30 @@ const auditLogSchema = new Schema(
   },
 );
 
+const userActionLogSchema = new Schema(
+  {
+    id: { type: String, required: true, unique: true, index: true },
+    actorUid: { type: String, required: true, index: true },
+    actorName: { type: String, default: '' },
+    actorRole: {
+      type: String,
+      enum: ['job-seeker', 'employer', 'admin', 'system'],
+      required: true,
+    },
+    action: { type: String, required: true, index: true },
+    jobId: { type: String, index: true },
+    matchId: { type: String, index: true },
+    targetUid: { type: String },
+    reason: { type: String, default: '' },
+    metadata: { type: Schema.Types.Mixed },
+    isSynthetic: { type: Boolean, default: false },
+  },
+  {
+    timestamps: true,
+    toJSON: { transform: cleanJsonTransform },
+  },
+);
+
 export type UserDoc = InferSchemaType<typeof userSchema>;
 export type WorkerProfileDoc = InferSchemaType<typeof workerProfileSchema>;
 export type JobDoc = InferSchemaType<typeof jobSchema>;
@@ -266,3 +315,5 @@ export const SurveyResponseModel =
   mongoose.models.SurveyResponse || mongoose.model('SurveyResponse', surveyResponseSchema);
 export const AuditLogModel =
   mongoose.models.AuditLog || mongoose.model('AuditLog', auditLogSchema);
+export const UserActionLogModel =
+  mongoose.models.UserActionLog || mongoose.model('UserActionLog', userActionLogSchema);

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, HelpCircle, MapPin, Minus, Plus, RefreshCw, Star, Users, XCircle } from 'lucide-react';
+import { Check, HelpCircle, History, MapPin, Minus, Plus, RefreshCw, ShieldCheck, Star, Users, XCircle } from 'lucide-react';
 import {
   formatAreaLabel,
   getLocationsForState,
@@ -18,6 +18,7 @@ import type {
 import { LocationSelectorFields } from './LocationSelectorFields';
 import { NigeriaLocationMap } from './NigeriaLocationMap';
 import { MatchBreakdownModal, type BreakdownData } from './MatchBreakdownModal';
+import { RejectionReasonModal } from './RejectionReasonModal';
 import { SkillSelectorField } from './SkillSelectorField';
 import { Alert, Button, Card, EmptyState, Field, Modal, TextInput } from './ui/Primitives';
 import { useToast } from './ui/Toast';
@@ -37,7 +38,7 @@ interface EmployerJobsScreenProps {
     >,
   ) => Promise<{ jobId: string; matchesCreated: number }>;
   onConfirmWorker: (match: MatchRecord, job: JobPosting) => Promise<void>;
-  onRejectWorker: (match: MatchRecord, job: JobPosting) => Promise<void>;
+  onRejectWorker: (match: MatchRecord, job: JobPosting, reason: string) => Promise<void>;
   onMarkCompleted: (job: JobPosting, matches: MatchRecord[]) => Promise<void>;
   onCancelJob: (job: JobPosting, matches: MatchRecord[]) => Promise<void>;
   onSyncJobMatches: (job: JobPosting, existingMatches: MatchRecord[]) => Promise<number>;
@@ -100,6 +101,10 @@ export const EmployerJobsScreen: React.FC<EmployerJobsScreenProps> = ({
   const [stars, setStars] = useState(5);
   const [review, setReview] = useState('');
   const [breakdown, setBreakdown] = useState<BreakdownData | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<{ match: MatchRecord; job: JobPosting } | null>(
+    null,
+  );
+  const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
 
   const chosenArea = (isCustomArea ? customArea.trim() : selectedArea) || selectedCity;
   const areaName = formatAreaLabel(chosenArea, selectedCity, selectedState);
@@ -629,124 +634,206 @@ export const EmployerJobsScreen: React.FC<EmployerJobsScreenProps> = ({
                         )}
                       </div>
                     ) : (
-                      <div className="space-y-2">
+                      <div className="space-y-2.5">
                         <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                          Matched workers ({jobMatches.length}) — sorted by match score
+                          All qualified &amp; matched workers ({jobMatches.length}) — ranked by match %
                         </p>
+                        {!jobIsTerminal &&
+                          job.confirmedCount < job.workersNeeded &&
+                          jobMatches.some((m) => m.status === 'declined') && (
+                            <Alert tone="warning">
+                              One or more workers declined this shift. Review the remaining qualified
+                              workers below and accept any candidate of your choice.
+                            </Alert>
+                          )}
                         <div className="divide-y divide-slate-100">
-                          {jobMatches.map((m, idx) => (
-                            <div
-                              key={m.id}
-                              className="py-3 first:pt-1 last:pb-0 flex flex-wrap items-center justify-between gap-3"
-                            >
-                              <div>
-                                <p className="font-bold text-slate-900">
-                                  #{idx + 1} {m.workerName}
-                                </p>
-                                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 tabular-nums mt-0.5">
-                                  <button
-                                    type="button"
-                                    onClick={() =>
-                                      setBreakdown({
-                                        title: `${job.title} — ${m.workerName}`,
-                                        score: m.score,
-                                        sSkill: m.sSkill,
-                                        sAvail: m.sAvail,
-                                        sDist: m.sDist,
-                                        sReq: m.sReq,
-                                        distanceKm: m.distanceKm,
-                                      })
-                                    }
-                                    className="inline-flex items-center gap-1 font-bold text-[#065F46] hover:underline cursor-pointer"
-                                  >
-                                    <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
-                                    <span>Match {Math.round(m.score * 100)}%</span>
-                                  </button>
-                                  <span>· {m.distanceKm} km</span>
-                                  <span>
-                                    · Status:{' '}
-                                    <strong
-                                      className={`uppercase ${
-                                        m.status === 'in_progress'
-                                          ? 'text-[#D97706]'
-                                          : m.status === 'confirmed' || m.status === 'completed'
-                                            ? 'text-[#047857]'
-                                            : m.status === 'rejected' || m.status === 'declined'
-                                              ? 'text-red-700'
-                                              : 'text-slate-900'
-                                      }`}
-                                    >
-                                      {getWorkerMatchStatusLabel(m.status)}
-                                    </strong>
-                                  </span>
-                                </div>
-                              </div>
-
-                              <div className="flex flex-wrap items-center gap-2">
-                                {!jobIsTerminal &&
-                                  (m.status === 'offered' || m.status === 'accepted') && (
-                                    <>
-                                      <Button
-                                        variant="outline"
-                                        size="sm"
-                                        loading={busyId === m.id}
-                                        onClick={async () => {
-                                          setBusyId(m.id);
-                                          try {
-                                            await onRejectWorker(m, job);
-                                            pushToast(`Rejected ${m.workerName}`, 'info');
-                                          } finally {
-                                            setBusyId(null);
-                                          }
-                                        }}
-                                        className="text-red-700 border-red-300 hover:bg-red-50"
+                          {jobMatches.map((m, idx) => {
+                            const scorePct = Math.round(m.score * 100);
+                            const historyOpen = expandedHistoryId === m.id;
+                            return (
+                              <div
+                                key={m.id}
+                                className="py-3 first:pt-1 last:pb-0 space-y-2"
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                  <div className="min-w-0 space-y-1">
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <p className="font-bold text-slate-900">
+                                        #{idx + 1} {m.workerName}
+                                      </p>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setBreakdown({
+                                            title: `${job.title} — ${m.workerName}`,
+                                            score: m.score,
+                                            sSkill: m.sSkill,
+                                            sAvail: m.sAvail,
+                                            sDist: m.sDist,
+                                            sReq: m.sReq,
+                                            distanceKm: m.distanceKm,
+                                          })
+                                        }
+                                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-xs font-bold text-[#065F46] hover:bg-emerald-100 cursor-pointer tabular-nums"
                                       >
-                                        {t('rejectWorker')}
-                                      </Button>
-                                      {job.confirmedCount < job.workersNeeded && (
-                                        <Button
-                                          variant="primary"
-                                          size="sm"
-                                          loading={busyId === m.id}
-                                          onClick={async () => {
-                                            setBusyId(m.id);
-                                            try {
-                                              await onConfirmWorker(m, job);
-                                              pushToast(`Accepted ${m.workerName}`, 'success');
-                                            } finally {
-                                              setBusyId(null);
-                                            }
-                                          }}
-                                        >
-                                          {t('confirmWorker')}
-                                        </Button>
+                                        <HelpCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                                        <span>{scorePct}% match</span>
+                                      </button>
+                                      {m.workerVerified && (
+                                        <span className="inline-flex items-center gap-1 text-xs font-bold text-[#047857]">
+                                          <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                                          <span>ID Verified</span>
+                                        </span>
                                       )}
-                                    </>
-                                  )}
-                                {m.status === 'confirmed' && (
-                                  <span className="text-xs font-bold text-[#047857]">
-                                    Waiting for worker to start on site
-                                  </span>
-                                )}
-                                {m.status === 'in_progress' && (
-                                  <span className="text-xs font-bold text-[#D97706]">
-                                    Working on site
-                                  </span>
-                                )}
-                                {m.status === 'completed' && !m.workerRating && (
-                                  <Button variant="amber" size="sm" onClick={() => setRatingMatch(m)}>
-                                    <Star className="w-4 h-4" aria-hidden="true" />
-                                    <span>{t('rateWorker')}</span>
-                                  </Button>
-                                )}
-                                {m.workerRating && (
-                                  <span className="text-xs font-bold text-[#065F46] tabular-nums">
-                                    Rated {m.workerRating}/5
-                                  </span>
+                                    </div>
+                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600 tabular-nums">
+                                      <span>{m.distanceKm} km</span>
+                                      {typeof m.workerExperienceYears === 'number' && (
+                                        <span>· {m.workerExperienceYears} yrs exp</span>
+                                      )}
+                                      {m.workerHasOwnTools && <span>· Own tools</span>}
+                                      {typeof m.workerRatingCount === 'number' &&
+                                        m.workerRatingCount > 0 &&
+                                        typeof m.workerAvgRating === 'number' && (
+                                          <span>
+                                            · ★ {m.workerAvgRating.toFixed(1)} ({m.workerRatingCount})
+                                          </span>
+                                        )}
+                                      <span>
+                                        · Status:{' '}
+                                        <strong
+                                          className={`uppercase ${
+                                            m.status === 'in_progress'
+                                              ? 'text-[#D97706]'
+                                              : m.status === 'confirmed' || m.status === 'completed'
+                                                ? 'text-[#047857]'
+                                                : m.status === 'rejected' || m.status === 'declined'
+                                                  ? 'text-red-700'
+                                                  : 'text-slate-900'
+                                          }`}
+                                        >
+                                          {getWorkerMatchStatusLabel(m.status)}
+                                        </strong>
+                                      </span>
+                                    </div>
+                                    {m.workerSkills && m.workerSkills.length > 0 && (
+                                      <p className="text-xs text-slate-500">
+                                        Skills:{' '}
+                                        {m.workerSkills
+                                          .slice(0, 4)
+                                          .map((id) => getSkillLabel(id, lang))
+                                          .join(', ')}
+                                        {m.workerSkills.length > 4
+                                          ? ` +${m.workerSkills.length - 4}`
+                                          : ''}
+                                      </p>
+                                    )}
+                                    {m.rejectionReason &&
+                                      (m.status === 'declined' || m.status === 'rejected') && (
+                                        <p className="text-xs font-medium text-red-800 bg-red-50 border border-red-200 rounded-lg px-2.5 py-1.5 inline-block">
+                                          {m.rejectedBy === 'worker'
+                                            ? "Worker's rejection reason: "
+                                            : 'Rejection reason: '}
+                                          {m.rejectionReason}
+                                        </p>
+                                      )}
+                                  </div>
+
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    {!jobIsTerminal &&
+                                      (m.status === 'offered' || m.status === 'accepted') && (
+                                        <>
+                                          <Button
+                                            variant="outline"
+                                            size="sm"
+                                            loading={busyId === m.id}
+                                            onClick={() => setRejectTarget({ match: m, job })}
+                                            className="text-red-700 border-red-300 hover:bg-red-50"
+                                          >
+                                            {t('rejectWorker')}
+                                          </Button>
+                                          {job.confirmedCount < job.workersNeeded && (
+                                            <Button
+                                              variant="primary"
+                                              size="sm"
+                                              loading={busyId === m.id}
+                                              onClick={async () => {
+                                                setBusyId(m.id);
+                                                try {
+                                                  await onConfirmWorker(m, job);
+                                                  pushToast(`Accepted ${m.workerName}`, 'success');
+                                                } finally {
+                                                  setBusyId(null);
+                                                }
+                                              }}
+                                            >
+                                              {t('confirmWorker')}
+                                            </Button>
+                                          )}
+                                        </>
+                                      )}
+                                    {m.status === 'confirmed' && (
+                                      <span className="text-xs font-bold text-[#047857]">
+                                        Waiting for worker to start on site
+                                      </span>
+                                    )}
+                                    {m.status === 'in_progress' && (
+                                      <span className="text-xs font-bold text-[#D97706]">
+                                        Working on site
+                                      </span>
+                                    )}
+                                    {m.status === 'completed' && !m.workerRating && (
+                                      <Button
+                                        variant="amber"
+                                        size="sm"
+                                        onClick={() => setRatingMatch(m)}
+                                      >
+                                        <Star className="w-4 h-4" aria-hidden="true" />
+                                        <span>{t('rateWorker')}</span>
+                                      </Button>
+                                    )}
+                                    {m.workerRating && (
+                                      <span className="text-xs font-bold text-[#065F46] tabular-nums">
+                                        Rated {m.workerRating}/5
+                                      </span>
+                                    )}
+                                    {m.actionHistory && m.actionHistory.length > 0 && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setExpandedHistoryId(historyOpen ? null : m.id)
+                                        }
+                                        className="min-h-[34px] px-2 inline-flex items-center gap-1 text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
+                                      >
+                                        <History className="w-3.5 h-3.5" aria-hidden="true" />
+                                        <span>History ({m.actionHistory.length})</span>
+                                      </button>
+                                    )}
+                                  </div>
+                                </div>
+
+                                {historyOpen && m.actionHistory && m.actionHistory.length > 0 && (
+                                  <div className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 space-y-1">
+                                    <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                                      Recorded activity log
+                                    </p>
+                                    {m.actionHistory.map((entry, hIdx) => (
+                                      <p
+                                        key={`${m.id}_h_${hIdx}`}
+                                        className="text-xs text-slate-700 leading-snug"
+                                      >
+                                        <span className="font-bold capitalize">
+                                          {entry.action.replace(/_/g, ' ')}
+                                        </span>
+                                        {entry.actorName ? ` by ${entry.actorName}` : ''}
+                                        {entry.reason ? ` — "${entry.reason}"` : ''}
+                                      </p>
+                                    ))}
+                                  </div>
                                 )}
                               </div>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       </div>
                     )}
@@ -800,6 +887,35 @@ export const EmployerJobsScreen: React.FC<EmployerJobsScreenProps> = ({
           </Button>
         </form>
       </Modal>
+
+      <RejectionReasonModal
+        open={Boolean(rejectTarget)}
+        title={
+          rejectTarget ? `Reject ${rejectTarget.match.workerName}` : 'Reject worker'
+        }
+        subtitle="State why this candidate is not selected. Your reason is permanently recorded and shared with the worker."
+        quickReasons={[
+          'Selected another qualified worker',
+          'Skills do not fully fit this site job',
+          'Location is too far from the site',
+          'Schedule or arrival time mismatch',
+        ]}
+        confirmLabel="Confirm rejection"
+        busy={Boolean(rejectTarget && busyId === rejectTarget.match.id)}
+        onClose={() => setRejectTarget(null)}
+        onConfirm={async (reason) => {
+          if (!rejectTarget) return;
+          const { match, job } = rejectTarget;
+          setBusyId(match.id);
+          try {
+            await onRejectWorker(match, job, reason);
+            pushToast(`Rejected ${match.workerName}`, 'info');
+            setRejectTarget(null);
+          } finally {
+            setBusyId(null);
+          }
+        }}
+      />
     </div>
   );
 };
