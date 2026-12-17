@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { HelpCircle, Play, RefreshCw, Search, Star } from 'lucide-react';
+import { HelpCircle, MapPin, Phone, Play, RefreshCw, Search, Star } from 'lucide-react';
 import { SKILLS_TAXONOMY, getSkillLabel } from '../data/nigeria';
 import type {
   JobPosting,
@@ -446,6 +446,41 @@ export const JobsAndOffersScreen: React.FC<JobsAndOffersScreenProps> = ({
                             </div>
                           </div>
                         )}
+
+                        {matchingOffer &&
+                          (matchingOffer.status === 'confirmed' ||
+                            matchingOffer.status === 'in_progress' ||
+                            matchingOffer.status === 'completed') && (
+                            <div className="rounded-xl border border-emerald-200 bg-emerald-50/75 px-3.5 py-2.5 space-y-1">
+                              <p className="text-xs font-bold text-[#064E3B]">
+                                {lang === 'pcm'
+                                  ? 'Work approved — Call employer for site directions'
+                                  : 'Approved — Employer contact for site directions'}
+                              </p>
+                              {matchingOffer.employerPhone ? (
+                                <a
+                                  href={`tel:${matchingOffer.employerPhone.replace(/[^+\d]/g, '')}`}
+                                  className="inline-flex items-center gap-1.5 text-sm font-bold text-[#047857] hover:underline tabular-nums"
+                                >
+                                  <Phone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                  <span>{matchingOffer.employerPhone}</span>
+                                </a>
+                              ) : (
+                                <p className="text-xs text-slate-600">
+                                  Employer phone number not listed on profile.
+                                </p>
+                              )}
+                              {(matchingOffer.addressNote || job.addressNote) && (
+                                <p className="text-xs text-slate-700 flex items-start gap-1.5">
+                                  <MapPin
+                                    className="w-3.5 h-3.5 text-[#047857] shrink-0 mt-0.5"
+                                    aria-hidden="true"
+                                  />
+                                  <span>{matchingOffer.addressNote || job.addressNote}</span>
+                                </p>
+                              )}
+                            </div>
+                          )}
                       </div>
                     </div>
 
@@ -579,6 +614,39 @@ export const JobsAndOffersScreen: React.FC<JobsAndOffersScreenProps> = ({
                         {getMatchStatusLabel(offer.status)}
                       </span>
                     </p>
+                    {(offer.status === 'confirmed' ||
+                      offer.status === 'in_progress' ||
+                      offer.status === 'completed') && (
+                      <div className="rounded-xl border border-emerald-200 bg-emerald-50/75 px-3.5 py-2.5 space-y-1">
+                        <p className="text-xs font-bold text-[#064E3B]">
+                          {lang === 'pcm'
+                            ? 'Work approved — Call employer for site directions'
+                            : 'Approved — Employer contact for site directions'}
+                        </p>
+                        {offer.employerPhone ? (
+                          <a
+                            href={`tel:${offer.employerPhone.replace(/[^+\d]/g, '')}`}
+                            className="inline-flex items-center gap-1.5 text-sm font-bold text-[#047857] hover:underline tabular-nums"
+                          >
+                            <Phone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            <span>{offer.employerPhone}</span>
+                          </a>
+                        ) : (
+                          <p className="text-xs text-slate-600">
+                            Employer phone number not listed on profile.
+                          </p>
+                        )}
+                        {offer.addressNote && (
+                          <p className="text-xs text-slate-700 flex items-start gap-1.5">
+                            <MapPin
+                              className="w-3.5 h-3.5 text-[#047857] shrink-0 mt-0.5"
+                              aria-hidden="true"
+                            />
+                            <span>{offer.addressNote}</span>
+                          </p>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">

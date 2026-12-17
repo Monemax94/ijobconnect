@@ -112,6 +112,7 @@ export interface MatchRecord {
   jobTitle: string;
   employerId: string;
   employerName: string;
+  employerPhone?: string;
   workerId: string;
   workerName: string;
   payPerDay: number;
@@ -119,6 +120,7 @@ export interface MatchRecord {
   startTime: string;
   endTime: string;
   areaName: string;
+  addressNote?: string;
   distanceKm: number;
   score: number;
   sSkill: number;

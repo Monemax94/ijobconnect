@@ -9,6 +9,7 @@ import {
   ClipboardList,
   HelpCircle,
   MapPin,
+  Phone,
   Play,
   PlusCircle,
   ShieldCheck,
@@ -556,6 +557,28 @@ export const DashboardScreen: React.FC<DashboardScreenProps> = ({
                             {m.areaName} · {m.distanceKm} km · ₦{m.payPerDay.toLocaleString()}/day ·{' '}
                             {Math.round(m.score * 100)}% match
                           </p>
+                          {(m.status === 'confirmed' || m.status === 'in_progress') && (
+                            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                              {m.employerPhone ? (
+                                <a
+                                  href={`tel:${m.employerPhone.replace(/[^+\d]/g, '')}`}
+                                  className="inline-flex items-center gap-1 font-bold text-[#047857] hover:underline tabular-nums"
+                                >
+                                  <Phone className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                  <span>Call employer: {m.employerPhone}</span>
+                                </a>
+                              ) : (
+                                <span className="text-slate-500">
+                                  Approved · No phone listed on employer profile
+                                </span>
+                              )}
+                              {m.addressNote && (
+                                <span className="text-slate-600 truncate">
+                                  Site: {m.addressNote}
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">

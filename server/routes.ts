@@ -1356,7 +1356,47 @@ export function createApiRouter() {
         .sort({ createdAt: -1 })
         .limit(50)
         .lean();
-      res.json({ matches });
+
+      const approvedStatuses = new Set(['confirmed', 'in_progress', 'completed']);
+      const approvedMatches = matches.filter((m) => approvedStatuses.has(String(m.status)));
+
+      if (approvedMatches.length === 0) {
+        res.json({ matches });
+        return;
+      }
+
+      const employerIds = Array.from(new Set(approvedMatches.map((m) => String(m.employerId))));
+      const jobIds = Array.from(new Set(approvedMatches.map((m) => String(m.jobId))));
+
+      const [employers, jobs] = await Promise.all([
+        UserModel.find({ uid: { $in: employerIds } }).select('uid phone').lean(),
+        JobModel.find({ id: { $in: jobIds } }).select('id addressNote').lean(),
+      ]);
+
+      const phoneByEmployer = new Map<string, string>();
+      for (const emp of employers) {
+        const phone = typeof emp.phone === 'string' ? emp.phone.trim() : '';
+        if (phone) phoneByEmployer.set(String(emp.uid), phone);
+      }
+
+      const addressByJob = new Map<string, string>();
+      for (const job of jobs) {
+        const note = typeof job.addressNote === 'string' ? job.addressNote.trim() : '';
+        if (note) addressByJob.set(String(job.id), note);
+      }
+
+      const enrichedMatches = matches.map((m) => {
+        if (!approvedStatuses.has(String(m.status))) return m;
+        const employerPhone = phoneByEmployer.get(String(m.employerId)) || '';
+        const addressNote = addressByJob.get(String(m.jobId)) || '';
+        return {
+          ...m,
+          ...(employerPhone ? { employerPhone } : {}),
+          ...(addressNote ? { addressNote } : {}),
+        };
+      });
+
+      res.json({ matches: enrichedMatches });
     } catch (err) {
       next(err);
     }
@@ -1488,13 +1528,18 @@ export function createApiRouter() {
         await job.save();
       }
 
+      const employerDoc = await UserModel.findOne({ uid: job.employerId }).select('phone').lean();
+      const employerPhone =
+        (typeof employerDoc?.phone === 'string' ? employerDoc.phone.trim() : '') ||
+        (authUser.phone || '').trim();
+
       if (!match.isSynthetic) {
         await NotificationModel.create({
           id: makeDocId('ntf'),
           userId: match.workerId,
           senderId: job.employerId,
           title: `Accepted: ${job.title}`,
-          message: `Report to ${job.areaName}${job.addressNote ? ` (${job.addressNote})` : ''} on ${job.dateStr} at ${job.startTime}, then tap Start job.`,
+          message: `Report to ${job.areaName}${job.addressNote ? ` (${job.addressNote})` : ''} on ${job.dateStr} at ${job.startTime}${employerPhone ? `. Call employer on ${employerPhone} for site directions` : ''}, then tap Start job.`,
           type: 'confirmed',
           relatedJobId: job.id,
           read: false,
@@ -1506,7 +1551,7 @@ export function createApiRouter() {
         matchId: match.id,
         isSynthetic: match.isSynthetic,
       });
-      res.json({ ok: true });
+      res.json({ ok: true, ...(employerPhone ? { employerPhone } : {}) });
     } catch (err) {
       next(err);
     }
